@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Virtual environment
+.venv/
+
+# System
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Data (large files, to be downloaded separately)
+data/
+*.mat
+*.hdf5
+*.h5
+
+# Jupyter
+.ipynb_checkpoints/
