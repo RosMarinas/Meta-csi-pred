@@ -1,0 +1,44 @@
+data:
+  source: synthetic
+  processed_dir: data/processed/synthetic_smoke
+  sampling_rate_hz: 100
+  history_context_ms: 100
+  prediction_horizons_ms: [10, 20, 50, 100]
+  num_subcarriers: 16
+  num_timesteps: 72
+  segments_per_env: 2
+  environments: [A, B, C]
+  normalize: true
+  noise_std: 0.08
+  temporal_amplitude: 0.8
+
+model:
+  type: gru
+  hidden_size: 16
+  num_layers: 1
+  dropout: 0.0
+
+training:
+  seed: 0
+  batch_size: 16
+  learning_rate: 0.003
+  num_epochs: 20
+  gradient_clip_norm: 1.0
+  checkpoint_dir: runs/synthetic_smoke/checkpoints
+
+maml:
+  meta_batch_size: 2
+  support_size: 10
+  query_size: 12
+  inner_steps: 1
+  inner_lr: 0.01
+  outer_lr: 0.003
+  num_outer_steps: 60
+  first_order: true
+
+evaluation:
+  output_dir: runs/synthetic_smoke
+  support_sizes: [10, 20]
+  inner_steps: [1, 5]
+  guard_gap: 20
+  fine_tune_steps: 5

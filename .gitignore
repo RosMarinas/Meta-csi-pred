@@ -14,9 +14,33 @@ build/
 # IDE
 .vscode/
 .idea/
+.antigravitycli/
+.claude/
+
+# Large archives
+*.zip
+
+# LaTeX
+*.tex
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# pytest
+.pytest_cache/
 
 # Data (large files, to be downloaded separately)
-data/
+/data/
+/data/raw/
+/data/processed/
+runs/
+checkpoints/
+*.npz
+*.pt
+*.pth
 *.mat
 *.hdf5
 *.h5

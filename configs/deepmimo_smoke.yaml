@@ -1,0 +1,41 @@
+data:
+  source: deepmimo
+  processed_dir: data/processed/deepmimo_smoke
+  raw_path: data/raw/deepmimo/deepmimo_like.npz
+  sampling_rate_hz: 20
+  history_context_ms: 500
+  prediction_horizons_ms: [50, 100, 200]
+  num_subcarriers: 64
+  environments: [A, B, C]
+  adapter:
+    status: placeholder
+    note: "Use src.data.deepmimo_adapter.convert_deepmimo_like_npz for exported csi/amplitude .npz files."
+
+model:
+  type: gru
+  hidden_size: 64
+  num_layers: 1
+  dropout: 0.0
+
+training:
+  seed: 0
+  batch_size: 64
+  learning_rate: 0.001
+  num_epochs: 5
+  gradient_clip_norm: 1.0
+  checkpoint_dir: runs/deepmimo_smoke/checkpoints
+
+maml:
+  meta_batch_size: 2
+  support_size: 10
+  query_size: 16
+  inner_steps: 1
+  inner_lr: 0.01
+  outer_lr: 0.001
+  num_outer_steps: 20
+  first_order: true
+
+evaluation:
+  output_dir: runs/deepmimo_smoke
+  support_sizes: [10, 20]
+  inner_steps: [1, 5]

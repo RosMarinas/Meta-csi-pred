@@ -1,108 +1,317 @@
-# 项目任务清单 (Task List)
+# 项目顶层设计：基于少样本学习的室内 CSI 预测
 
-> **数据源架构**：两条独立验证线——DeepMIMO 5G 仿真（理论验证）+ 公开 Wi-Fi CSI 数据集（真实数据验证）。两者的评估框架共用同一套代码。
+## 1. 项目定位
 
----
+本项目研究室内无线信道的主动式预测问题：给定一段历史 CSI 幅度序列，预测未来时刻的 CSI 幅度，并验证少样本学习方法在未知且复杂多变（比如大量人员走动）室内环境中的快速适配能力。
 
-## 阶段一：5G 仿真与 MAML 预测模型开发
+本项目关注的不是相干时间内的“下一帧复制式预测”。在真实室内 Wi-Fi / 5G 信道中，如果采样间隔远小于信道相干时间，连续 CSI 帧通常高度相关，直接使用上一帧 CSI 作为下一帧预测的 Persistence baseline 往往已经足够强。这样的短期预测主要验证的是信道局部平滑性，而不是模型是否理解复杂环境变化。
 
-### 1.1 DeepMIMO 场景搭建
-- [ ] 选定 DeepMIMO 室内场景参数（建议 O1 场景，3.5GHz，带宽 100MHz，64 子载波，BS 1-1，UE 网格覆盖室内区域）
-- [ ] 生成 3 个室内变体（场景 A/B 用于 MAML 预训练，场景 C 用于少样本微调测试），通过调整散射体/墙体位置区分
-- [ ] 定义多条用户移动轨迹：静止（基线）、慢走（v ≈ 1 m/s）、快走（v ≈ 3 m/s），每条轨迹覆盖足够长的连续时隙
-- [ ] 从 DeepMIMO 导出 CFR 复数矩阵，提取幅度谱并叠加 AWGN（默认 SNR = 20 dB）
+本项目的核心目的应放在**跳出相干时间后的 CSI 预测**：当人员进入、走动、遮挡 LoS / 强反射路径，或环境发生非平稳变化时，模型需要根据一段历史 CSI 判断未来几十到数百毫秒后的信道演化趋势。对于 5 GHz Wi-Fi，人体步行速度量级下的多普勒变化通常对应几十毫秒量级的相干时间；因此实验中的 `prediction_horizon` 必须结合采样率解释为物理时间，而不能只报告“预测 1 帧后”。如果预测目标仍落在相干时间内，Persistence 等普通方法已经具有很强竞争力，难以体现少样本适配或 MAML 的研究价值。
 
-### 1.2 时序数据集构建
-- [ ] 将连续的 CFR 幅度谱组织为 `(history_window, num_subcarriers)` 的监督学习格式：
-  - 输入：时刻 `t-N` 到 `t` 的 CSI 幅度（建议 N=10）
-  - 标签：时刻 `t+1` 的 CSI 幅度（预测步长 = 1，对应 Δt）
-- [ ] 数据集划分：场景 A/B 合并为 Meta-Training Set，场景 C 的 80% 轨迹为 Meta-Test Support Set（10-20 样本用于微调），20% 为 Meta-Test Query Set（评估泛化性能）
+因此，后续实验设计应明确区分两类任务：
 
-### 1.3 时序预测模型
-- [ ] 实现轻量级 LSTM/GRU 预测器（输入 `(B, N, 64)` → 输出 `(B, 64)` 即未来幅度谱）
-- [ ] 损失函数：MSE（预测幅度 vs 真实幅度）
-- [ ] 注意：模型仅预测幅度，忽略相位（为后续 Wi-Fi 数据集迁移预留兼容性）
+- **短期平滑预测**：目标时间仍在相干时间内，用于 sanity check，预期 Persistence 很强；
+- **动态场景预测**：目标时间超过相干时间，覆盖人员走动、遮挡、进入/离开等导致的 CSI 非平稳变化，这是本项目真正要评估的主任务。
 
-### 1.4 MAML 元学习
-- [ ] **Task 定义**：每条移动轨迹为一个 task（同一场景不同轨迹 = 不同 task），MAML 学习跨轨迹的泛化初始权重
-- [ ] **Episode 采样**：每个 episode 随机采样一个 task 的两个不相交子集（support set 用于内循环梯度更新，query set 用于外循环 meta-loss）
-- [ ] **内循环**：support set 上 1-2 步梯度下降（学习率 α ≈ 0.01）
-- [ ] **外循环**：query set 上计算 meta-loss 并反向传播更新 meta-参数（学习率 β ≈ 0.001）
-- [ ] 预训练完成后，在场景 C 的 support set（10-20 样本）上微调 1-2 步，在 query set 上评估
+项目优先级明确为：
 
----
+1. **优先保证机器学习 / MAML 实验闭环完整**。
+2. 在闭环成立的基础上，保留物理层解释与 MCS 映射作为辅助验证。
+3. 避免将项目主线扩展为完整链路级仿真、硬件采集或真实速率控制复现。
 
-## 阶段二：物理层规则结合与 5G 仿真评估
+因此，项目的核心贡献应落在：
 
-### 2.1 子带降维与 EESM 映射
-- [ ] 子带分组：将 64 子载波按相干带宽分为若干子带（建议 8 子带 × 8 子载波/组），组内取平均幅度作为该子带特征
-- [ ] 每个子带的预测幅度 → 子带 SNR：$\gamma_i = |\hat{H}_i|^2 \cdot \gamma_0$（$\gamma_0$ 为参考 SNR）
-- [ ] **EESM β 校准**：对每个 MCS 在 AWGN 仿真中拟合 β 值，使 EESM 折算的等效 SNR 与 BLER 曲线匹配
-- [ ] EESM 折算：$\gamma_{eff} = -\beta \cdot \ln\left(\frac{1}{K}\sum_{i=1}^{K} e^{-\gamma_i/\beta}\right)$
+- CSI 幅度层面的时序预测；
+- 跨环境泛化；
+- 少样本微调；
+- DeepMIMO 仿真数据与 CSI-Bench 真实 Wi-Fi 数据上的统一验证。
 
-### 2.2 MCS 查表
-- [ ] 建立 MCS 表：引用 5G NR CQI 表（3GPP 38.214），含 MCS index → 调制方式 + 码率 + 所需 SNR 门限（BLER < 10%）
-- [ ] 查表逻辑：输入 $\gamma_{eff}$，从表中选出满足 BLER < 10% 的最高速率 MCS
+## 2. 总体技术路线
 
-### 2.3 评估基线（5G 仿真环境）
-> 此处的评估器代码与阶段四共用同一个 `Evaluator` 框架。
+项目采用两条数据验证线，但共用同一套 CSI 预测和评估接口。
 
-- [ ] **Baseline 1 — Ideal（理论上限）**：直接使用真实未来 $t+\Delta t$ 的 CSI 幅度计算 EESM 并选 MCS
-- [ ] **Baseline 2 — Reactive（传统反应式）**：使用当前 $t$ 时刻的 CSI 为 $t+\Delta t$ 选 MCS（暴露信道老化损失）
-- [ ] **Baseline 3 — DL Proactive（纯深度学习，无元学习）**：在场景 A 上常规训练（无 MAML）的 LSTM，直接在场景 C 测试（不做微调），展示领域偏移导致的性能下降
-- [ ] **Baseline 4 — MAML Proactive（本方案）**：MAML 预训练后在场景 C 用 10-20 样本微调
+### 2.1 DeepMIMO 5G 仿真线
 
-### 2.4 评估指标
-- [ ] **Goodput（有效吞吐量）**：$\text{Goodput} = \text{选定 MCS 的数据速率} \times (1 - \text{BLER})$，仅在预测 SNR ≥ MCS 门限时计为成功传输
-- [ ] **BLER（误块率）**：滑动窗口内（窗口 = 100 时隙）的传输失败比例
-- [ ] **累计吞吐量曲线**：随时间推移的累积 Goodput 对比
-- [ ] 在三个轨迹类型（静止/慢走/快走）下分别报告上述指标
+DeepMIMO 用于构造可控的仿真 CSI trace，主要作用是验证方法在理想、可控环境下是否成立。
 
----
+该线的目标是：
 
-## 阶段三：公开 Wi-Fi CSI 数据集适配
+- 生成或组织多个室内环境 / 区域 / 轨迹变体；
+- 构建连续 CSI 幅度序列；
+- 训练普通 GRU/LSTM 预测模型和 MAML 预测模型；
+- 在未见过的仿真环境或轨迹上进行 few-shot 微调和预测评估；
+- 可选地加入简化 EESM / MCS proxy 指标，作为物理层解释辅助。
 
-> 不再自建硬件采集。使用公开数据集替代，大幅降低工程复杂度并规避 2.4GHz 干扰问题。
+DeepMIMO 线不要求在第一阶段完成严格链路级 BLER 校准，也不要求精确复现 3GPP 完整速率自适应流程。
 
-### 3.1 数据集选型与获取
-- [ ] **首选**：CSI-Bench（26 个室内环境，100Hz 采样率，35 用户，461+ 小时）
-- [ ] **备选**：WiMANS（1000Hz，可下采样至 100Hz）或 EHUNAM（8 环境，30 子载波）
-- [ ] 下载并验证数据集完整性（校验文件哈希、检查缺失值）
+### 2.2 CSI-Bench Wi-Fi 真实数据线
 
-### 3.2 数据解析与预处理
-- [ ] 编写数据集解析器，从原始格式（HDF5/npz/mat）提取：CSI 幅度矩阵、精确时间戳、每包 SNR/RSSI
-- [ ] 检查时间戳均匀性：若已有固定采样率（如 CSI-Bench 的 100Hz），无需重采样；若有抖动，使用线性插值对齐至 100Hz 固定网格
-- [ ] 过滤异常值（幅度为 0 的无效包、SNR 极端跳变的包）
-- [ ] 按阶段一相同的 `(history_window, num_subcarriers)` 格式构建时序数据集
-- [ ] 注意：Wi-Fi CSI 子载波数可能与 DeepMIMO 不同（CSI-Bench 通常在 30-114 之间），模型输入层需适配或统一 padding
+CSI-Bench 用于真实 Wi-Fi CSI trace 上的跨环境泛化验证。考虑时间和工程成本，本项目不进行自建硬件采集，而是使用 CSI-Bench 的一部分公开数据。
 
-### 3.3 场景划分
-- [ ] 从数据集的多个环境中选取 3 个差异明显的室内环境（场景 A/B 预训练，场景 C 测试）
-- [ ] 每个环境按轨迹/时间分段划分 train/support/query set（与阶段一划分策略一致）
+该线的目标是：
 
----
+- 选择 CSI-Bench 中若干室内环境作为实验子集；
+- 仅使用 CSI 幅度和时间戳构建时序预测数据；
+- 以跨环境泛化为核心设置实验；
+- 验证 MAML 在未知环境中使用少量前段样本微调后，是否优于普通深度学习模型。
 
-## 阶段四：Trace-driven 评估与最终报告
+Wi-Fi 线的核心评估目标是 CSI 层预测质量，而不是真实链路层 Goodput、ACK/NACK 或 Minstrel 速率控制性能。
 
-> 评估器与阶段二共用 `Evaluator` 基类，仅数据源和 MCS 表不同。
+## 3. 核心问题定义
 
-### 4.1 统一评估框架
-- [ ] 实现 `Evaluator` 类：接收（历史 CSI, 真实未来 SNR, 模型预测）→ EESM 折算 → 查表选 MCS → 判定成功/失败 → 累计 Goodput/BLER
-- [ ] 该 Evaluator 同时用于阶段二的 5G 评估和阶段四的 Trace-driven 评估
+### 3.1 输入与输出
 
-### 4.2 Minstrel 基线（Wi-Fi 环境特有）
-- [ ] 实现经典 Minstrel 速率控制算法：
-  - EWMA 平滑因子 = 0.75
-  - 最大重试次数 = 4，4 次连续失败触发降速
-  - 探测帧比例 = 5%（每 20 次传输中随机选 1 次做 lookaround 探测）
-  - 输入：历史每包 ACK/失败状态 → 输出：选定 MCS
-- [ ] Minstrel 不依赖 SNR 预测，纯基于历史成功率统计——与 AI Proactive 形成方法论对照
+统一的数据样本格式为：
 
-### 4.3 Trace-driven 回放评估
-- [ ] 按时间戳顺序逐包回放 CSI 测试序列
-- [ ] 对比项：Minstrel（统计方法）vs MAML Proactive（预测方法）vs Reactive（使用 t 时刻 CSI）
-- [ ] 输出：累计吞吐量随时间变化曲线、实时 BLER 曲线、各场景下的最终 Goodput 对比表
+```text
+输入：过去 N 个时刻的 CSI 幅度谱，shape = (history_window, num_subcarriers)
+标签：未来第 H 个时刻的 CSI 幅度谱，shape = (num_subcarriers,)
+```
 
-### 4.4 报告
-- [ ] 整理 5G 仿真和 Wi-Fi Trace-driven 的双线实验结果
-- [ ] 撰写最终项目报告与 PPT
+但 `N` 和 `H` 不应只作为抽象帧数存在。第一版设计必须同时记录物理时间参数：
+
+- `sampling_rate_hz`：CSI trace 的采样率；
+- `frame_interval_ms = 1000 / sampling_rate_hz`；
+- `history_context_ms`：模型可观察的历史上下文长度；
+- `prediction_horizon_ms`：预测目标距离当前时刻的物理时间；
+- `history_window = round(history_context_ms / frame_interval_ms)`；
+- `prediction_horizon = round(prediction_horizon_ms / frame_interval_ms)`。
+
+推荐第一版实验设置：
+
+- `history_context_ms = 500-1000 ms`；
+- `prediction_horizon_ms in {10, 20, 50, 100, 200, 500}`；
+- 其中 `10-20 ms` 用于相干时间内 sanity check；
+- `50-500 ms` 用于超过相干时间后的动态场景预测主实验。
+
+对于 100 Hz 数据，`frame_interval_ms = 10 ms`，因此：
+
+```text
+prediction_horizon_ms = 10  -> prediction_horizon = 1
+prediction_horizon_ms = 100 -> prediction_horizon = 10
+prediction_horizon_ms = 200 -> prediction_horizon = 20
+```
+
+报告中必须优先报告 `prediction_horizon_ms`，帧数只作为实现细节。
+
+其他默认约束：
+
+- 输入特征只使用 CSI 幅度，暂不使用相位
+
+若不同数据源的子载波数量不同，优先在数据适配层处理，使模型训练接口保持一致。具体策略在后续数据设计文档中确定。
+
+### 3.2 学习任务
+
+项目比较两类预测方法：
+
+- **普通 DL baseline**：在训练环境中常规训练 GRU/LSTM，在测试环境直接评估，或使用相同 support 数据进行普通微调。
+- **MAML predictor**：在多个训练 task 上学习可快速适配的初始化参数，在未知环境中使用少量 support 样本微调后评估。
+
+模型首选轻量级 GRU/LSTM。Transformer 可作为后续扩展，不作为第一版闭环的必要条件。
+
+## 4. 跨环境泛化设计
+
+### 4.1 环境划分
+
+实验采用跨环境划分：
+
+```text
+环境 A/B：meta-train environments
+环境 C：held-out meta-test environment
+```
+
+DeepMIMO 与 CSI-Bench 都遵循这一逻辑。两条数据线可以使用不同的具体环境来源，但评估语义保持一致。
+
+### 4.2 MAML task 定义
+
+MAML 的 task 不直接等同于整个 environment。原因是可用环境数量有限，如果只把环境作为 task，meta-training task 数量不足。
+
+统一定义为：
+
+```text
+一个 task = 某个环境中的一段连续 CSI trace segment
+```
+
+因此：
+
+- 在环境 A/B 中切出多个连续 trace segment，作为 meta-training tasks；
+- 每个 task 内按时间顺序划分 support/query；
+- 环境 C 完全不参与 meta-training，只用于最终 few-shot adaptation 和测试。
+
+### 4.3 场景 C 的 support/query 划分
+
+未知环境 C 按时间前后划分：
+
+```text
+前段少量 windows：support，用于 few-shot 微调
+中间 guard gap：丢弃，避免滑窗重叠造成数据泄漏
+后续 windows：query，用于最终评估
+```
+
+默认设置：
+
+- support 使用 10-20 个监督样本；
+- guard gap 至少为 `history_window + prediction_horizon`；
+- query 使用后续连续时间段。
+
+该划分模拟真实部署：模型进入新环境后，先观察少量 CSI 样本，再预测后续信道变化。
+
+## 5. 评估指标
+
+### 5.1 主指标
+
+主指标服务于 CSI 预测质量：
+
+- `MSE`
+- `MAE`
+- `NMSE`
+- `Pearson correlation`
+- few-shot adaptation gain
+- horizon degradation curve
+
+few-shot adaptation gain 用于衡量模型微调后的误差下降比例。
+
+horizon degradation curve 用于回答：随着 `prediction_horizon_ms` 从相干时间内增加到相干时间外，Persistence、普通 GRU、fine-tuning 和 MAML 的误差如何变化，以及在哪个 horizon 后复杂模型开始有必要。
+
+### 5.2 对比项
+
+至少包含以下对比：
+
+- **Persistence / Reactive baseline**：使用当前 CSI 作为未来 CSI 预测；
+- **普通 GRU/LSTM**：常规监督训练；
+- **普通 GRU/LSTM + fine-tuning**：在环境 C support 上微调；
+- **MAML-GRU/LSTM**：MAML 预训练后在环境 C support 上微调。
+
+### 5.3 辅助物理层指标
+
+DeepMIMO 线可选实现简化物理层 proxy：
+
+- 子带平均；
+- 幅度到 SNR 的简化映射；
+- 固定 β 或经验 β 的 EESM；
+- 简化 MCS 门限表；
+- 基于门限的成功 / 失败或 proxy goodput。
+
+该部分用于解释预测误差对链路决策的潜在影响，不作为第一版核心闭环的验收条件。
+
+## 6. CSI-Bench 使用策略
+
+CSI-Bench 数据规模较大，本项目只使用一个可控子集。
+
+第一版建议：
+
+- 选择 3 个室内环境；
+- 环境 A/B 用于 meta-training；
+- 环境 C 用于 held-out meta-test；
+- 每个环境优先选择连续、时间戳完整、子载波维度一致或易处理的 trace；
+- 每个环境先使用固定长度片段，保证解析、训练和评估闭环能快速跑通。
+
+Wi-Fi 数据处理只要求完成：
+
+- 读取 CSI；
+- 提取幅度；
+- 读取或构造时间戳；
+- 检查采样间隔；
+- 必要时进行重采样或过滤；
+- 生成统一 supervised windows。
+
+暂不要求：
+
+- 使用相位；
+- 复现硬件采集流程；
+- 实现真实 ACK/NACK 回放；
+- 实现真实 Minstrel 速率控制；
+- 输出真实链路 Goodput。
+
+## 7. DeepMIMO 使用策略
+
+DeepMIMO 的主要作用是提供可控仿真数据。第一版应优先保证数据生成和预测闭环，而不是追求复杂场景几何修改。
+
+若无法直接修改墙体或散射体，可采用以下方式构造仿真 domain shift：
+
+- 选取不同 UE 区域；
+- 选取不同轨迹方向和速度；
+- 选取不同 BS/UE 子集；
+- 对信道加入不同噪声水平；
+- 使用不同连续 trace segment 模拟不同 task。
+
+DeepMIMO 数据最终也应转换为与 CSI-Bench 一致的中间格式：
+
+```text
+timestamp
+environment_id
+segment_id
+csi_amplitude
+```
+
+## 8. 项目边界
+
+### 8.1 第一版必须完成
+
+- 统一 CSI trace 数据接口；
+- DeepMIMO 或可替代仿真 trace 的数据适配；
+- CSI-Bench 子集数据适配；
+- 时序窗口数据集；
+- GRU/LSTM baseline；
+- MAML 训练与 few-shot 微调；
+- 跨环境预测评估；
+- 主要指标和结果图表。
+
+### 8.2 第一版可选完成
+
+- DeepMIMO 上的简化 EESM / MCS proxy；
+- 不同 support size 的消融实验；
+- 不同 prediction horizon 的消融实验；
+- 不同子载波降维方式的对比。
+
+### 8.3 明确不作为第一版目标
+
+- 自建 Wi-Fi 硬件采集；
+- 完整 3GPP 链路级仿真；
+- 严格 BLER 曲线校准；
+- 真实 Minstrel 速率控制复现；
+- 真实 ACK/NACK trace-driven goodput 评估；
+- 大规模全量 CSI-Bench 训练。
+
+## 9. 后续文档拆分
+
+本文件只作为顶层设计，不承载具体实现细节。顶层设计确认后，应继续拆分为以下文档：
+
+1. **数据设计文档**
+   - DeepMIMO 数据格式；
+   - CSI-Bench 子集选择；
+   - 统一中间数据格式；
+   - 时间戳、重采样、归一化和滑窗规则。
+
+2. **模型设计文档**
+   - GRU/LSTM baseline；
+   - MAML 内外循环；
+   - support/query episode 采样；
+   - checkpoint 与配置管理。
+
+3. **评估设计文档**
+   - 预测误差指标；
+   - 跨环境实验协议；
+   - few-shot adaptation gain；
+   - 可选物理层 proxy 指标。
+
+4. **实现计划文档**
+   - 模块划分；
+   - 文件结构；
+   - 开发顺序；
+   - 每一步的验证方式；
+   - 最小可运行闭环。
+
+## 10. 验收标准
+
+项目第一版完成时，应能回答以下问题：
+
+1. 在相干时间内，Persistence 是否已经足够强，从而说明复杂模型没有必要？
+2. 当 `prediction_horizon_ms` 增加到 50-500 ms，Persistence 是否开始退化？
+3. 在超过相干时间的动态预测任务上，MAML 是否比普通 GRU/LSTM 更适合少样本适配？
+4. 在 CSI-Bench 未见过的环境 C 上，MAML 使用前 10-20 个 support 样本微调后，是否能降低后续 query 的预测误差？
+5. MAML 的收益是否随 support 样本数量和 prediction horizon 变化而稳定存在？
+6. 预测误差随 horizon 的变化趋势是否能通过图表和指标清晰展示？
+7. 两条数据线是否共用同一套 CSI window、模型训练和评估接口？
+
+只有上述闭环成立后，再考虑扩展物理层 MCS / EESM 细节。
