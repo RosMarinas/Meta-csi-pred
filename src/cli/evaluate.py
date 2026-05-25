@@ -24,23 +24,35 @@ def _support_query_for_c(config: dict[str, Any], traces: list[CsiTrace], support
     c_traces = [trace for trace in traces if trace.environment_id == "C"]
     if not c_traces:
         raise ValueError("held-out environment C is missing")
-    x_all, y_all = trace_windows(config, c_traces[0])
     max_support_size = max(int(size) for size in config["evaluation"].get("support_sizes", [support_size]))
     guard_gap = validate_guard_gap(config)
     query_start = max_support_size + guard_gap
     if support_size <= 0 or support_size > max_support_size:
         raise ValueError("support_size must be positive and no larger than the configured maximum")
-    if query_start >= x_all.shape[0]:
+
+    support_xs: list[np.ndarray] = []
+    support_ys: list[np.ndarray] = []
+    query_xs: list[np.ndarray] = []
+    query_ys: list[np.ndarray] = []
+    for trace in c_traces:
+        x_all, y_all = trace_windows(config, trace)
+        if query_start >= x_all.shape[0]:
+            continue
+        support_xs.append(x_all[:support_size].copy())
+        support_ys.append(y_all[:support_size].copy())
+        query_xs.append(x_all[query_start:].copy())
+        query_ys.append(y_all[query_start:].copy())
+    if not query_xs:
         raise ValueError("Not enough windows for requested support/query split")
 
     support = WindowedDataset(
-        X=x_all[:support_size].copy(),
-        y=y_all[:support_size].copy(),
+        X=np.concatenate(support_xs, axis=0),
+        y=np.concatenate(support_ys, axis=0),
         metadata=[],
     )
     query = WindowedDataset(
-        X=x_all[query_start:].copy(),
-        y=y_all[query_start:].copy(),
+        X=np.concatenate(query_xs, axis=0),
+        y=np.concatenate(query_ys, axis=0),
         metadata=[],
     )
     return (

@@ -415,6 +415,32 @@ def test_evaluation_uses_same_query_for_different_support_sizes():
     np.testing.assert_allclose(query_y_small.numpy(), query_y_large.numpy())
 
 
+def test_evaluation_aggregates_all_held_out_c_traces():
+    from src.cli.evaluate import _support_query_for_c
+
+    config = {
+        "data": {
+            "history_window": 2,
+            "prediction_horizon": 1,
+        },
+        "evaluation": {
+            "support_sizes": [2],
+            "guard_gap": 3,
+        },
+    }
+    first = _trace("C", np.arange(12, dtype=float).reshape(12, 1))
+    second = _trace("C", (100 + np.arange(12, dtype=float)).reshape(12, 1))
+
+    support_x, support_y, query_x, query_y = _support_query_for_c(config, [first, second], support_size=2)
+
+    assert support_x.shape == (4, 2, 1)
+    assert support_y.shape == (4, 1)
+    assert query_x.shape == (10, 2, 1)
+    assert query_y.shape == (10, 1)
+    np.testing.assert_allclose(support_y.squeeze().numpy(), [2.0, 3.0, 102.0, 103.0])
+    np.testing.assert_allclose(query_y.squeeze().numpy(), [7.0, 8.0, 9.0, 10.0, 11.0, 107.0, 108.0, 109.0, 110.0, 111.0])
+
+
 def test_horizon_checkpoint_path_rejects_generic_fallback(tmp_path):
     from src.cli.evaluate import _horizon_checkpoint_path
 
