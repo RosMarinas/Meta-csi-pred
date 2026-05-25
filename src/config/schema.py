@@ -54,6 +54,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "inner_steps": [1, 5],
         "guard_gap": 20,
         "output_dir": "runs/synthetic_smoke",
+        "maml_adaptation_steps": 5,
+        "supervised_finetune_steps": 5,
     },
 }
 

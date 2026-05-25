@@ -1,92 +1,72 @@
 # AGENTS.md
-仓库维护：见[text](../docs/Codex.md)
 
-## Core Philosophy
+仓库维护与 Codex 使用说明：见 [docs/Codex.md](../docs/Codex.md)
 
-Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
+## Source of truth
 
-**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
+When instructions conflict, follow this priority:
 
-### 1. Think Before Coding
+1. The user's latest explicit instruction
+2. Current task document or GitHub issue
+3. ADRs under `docs/adr/`
+4. `CONTEXT.md`
+5. This `AGENTS.md`
+6. Older conversation history
 
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
+Do not treat conversation history as the source of truth when repository documents give clearer instructions.
 
-Before implementing:
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them - don't pick silently.
-- If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
+## Repository workflow
 
-### 2. Simplicity First
+This repository uses a document-first workflow.
 
-**Minimum code that solves the problem. Nothing speculative.**
+Before implementation:
 
-- No features beyond what was asked.
-- No abstractions for single-use code.
-- No "flexibility" or "configurability" that wasn't requested.
-- No error handling for impossible scenarios.
-- If you write 200 lines and it could be 50, rewrite it.
+- Read the current task document or GitHub issue if provided.
+- Read `CONTEXT.md` for domain context.
+- Read relevant ADRs under `docs/adr/`.
+- Read `docs/agents/issue-tracker.md` for issue workflow.
+- Read `docs/agents/triage-labels.md` for canonical labels.
+- Read `docs/agents/domain.md` for domain-doc conventions.
 
-Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
+If implementation reveals that the task, ADR, or domain docs are incomplete or wrong, do not redesign inside the execution thread. Produce a Design Change Request and stop broad implementation.
 
-### 3. Surgical Changes
+## Project rules
 
-**Touch only what you must. Clean up only your own mess.**
+- Changes should make the project easier to understand and maintain.
+- Prefer modifying the existing source of truth instead of creating duplicate or parallel implementations.
+- New files are allowed when they are the right artifact: tests, docs, ADRs, DCRs, migrations, or genuinely new modules required by the task.
+- Temporary scripts are allowed only under `tests/` and should be removed after use unless the user asks to keep them.
+- The user may edit code concurrently. Before overwriting or reverting changes, inspect the diff and avoid discarding user changes.
 
-When editing existing code:
-- Don't "improve" adjacent code, comments, or formatting.
-- Don't refactor things that aren't broken.
-- Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, mention it - don't delete it.
+## Environment
 
-When your changes create orphans:
-- Remove imports/variables/functions that YOUR changes made unused.
-- Don't remove pre-existing dead code unless asked.
+- Use `uv` as the package manager.
+- Add Python dependencies through `pyproject.toml`.
+- Run Python commands with `uv run`.
+- Local development environment is macOS unless the user states otherwise.
 
-The test: Every changed line should trace directly to the user's request.
+## Issue tracker
 
-### 4. Goal-Driven Execution
+Issues are tracked in GitHub Issues at `github.com:RosMarinas/NSP`.
 
-**Define success criteria. Loop until verified.**
+See:
 
-Transform tasks into verifiable goals:
-- "Add validation" → "Write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
-- "Refactor X" → "Ensure tests pass before and after"
+- `docs/agents/issue-tracker.md`
+- `docs/agents/triage-labels.md`
 
-For multi-step tasks, state a brief plan:
-```
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-3. [Step] → verify: [check]
-```
+Canonical labels:
 
-Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+- `needs-triage`
+- `needs-info`
+- `ready-for-agent`
+- `ready-for-human`
+- `wontfix`
 
----
+## Domain docs
 
-**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+This repository uses a single-context documentation model:
 
-## 项目说明
+- `CONTEXT.md` at the repo root
+- ADRs under `docs/adr/`
 
-1. 你的修改应该使得项目更易于理和维护，而不是更复杂。需要进行改进时请直接在源代码中修改，而不是新建文件;
-2. 你可以编写脚本临时测试功能，但是请将脚本放在tests/目录下，并在测试完成后及时清理;
-3. 用户可能会修改代码，请你在覆盖用户修改前，先检查用户的改动内容，确保不会覆盖用户的重要修改.
-## 环境
-+ 使用uv作为包管理器，pyproject.toml中有一些现成的库，请通过修改pyproject.toml来添加新的依赖，请使用uv run 来运行代码
-+ 本地环境为macos.
-
-## Agent skills
-
-### Issue tracker
-
-Issues are tracked in GitHub Issues at `github.com:RosMarinas/NSP`. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Uses the canonical label vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context: one `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
-
+See `docs/agents/domain.md`.

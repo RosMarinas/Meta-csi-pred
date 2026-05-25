@@ -129,7 +129,7 @@ def _evaluate_horizon(
                 supervised,
                 x_support,
                 y_support,
-                steps=int(config["evaluation"].get("fine_tune_steps", 5)),
+                steps=int(config["evaluation"].get("supervised_finetune_steps", 5)),
                 learning_rate=float(config["maml"]["inner_lr"]),
             )
             predictions["supervised_finetuned"] = _predict(tuned, x_query)
@@ -138,7 +138,7 @@ def _evaluate_horizon(
                 maml,
                 x_support,
                 y_support,
-                steps=int(config["maml"]["inner_steps"]),
+                steps=int(config["evaluation"].get("maml_adaptation_steps", config["maml"]["inner_steps"])),
                 learning_rate=float(config["maml"]["inner_lr"]),
             )
             predictions["maml_adapted"] = _predict(adapted, x_query)

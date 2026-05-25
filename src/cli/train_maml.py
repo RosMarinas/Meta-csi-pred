@@ -52,6 +52,7 @@ def train_maml(config: dict[str, Any]) -> Path:
         outer_lr=float(config["maml"]["outer_lr"]),
         inner_steps=int(config["maml"]["inner_steps"]),
         seed=int(config["training"]["seed"]),
+        first_order=bool(config["maml"].get("first_order", True)),
     )
 
     ph_ms = prediction_horizon_ms(config)

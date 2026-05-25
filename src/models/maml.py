@@ -45,6 +45,7 @@ def maml_meta_train(
     inner_steps: int,
     seed: int = 0,
     device: str | torch.device = "cpu",
+    first_order: bool = True,
 ) -> list[dict[str, float]]:
     if not tasks:
         raise ValueError("tasks must not be empty")
@@ -74,11 +75,11 @@ def maml_meta_train(
                 grads = torch.autograd.grad(
                     support_loss,
                     tuple(fast_params.values()),
-                    create_graph=False,
+                    create_graph=not first_order,
                     allow_unused=True,
                 )
                 fast_params = {
-                    name: param if grad is None else param - inner_lr * grad.detach()
+                    name: param if grad is None else param - inner_lr * (grad.detach() if first_order else grad)
                     for (name, param), grad in zip(fast_params.items(), grads)
                 }
 

@@ -1,0 +1,50 @@
+data:
+  source: csi_bench
+  processed_dir: data/processed/csi_bench_subset
+  sampling_rate_hz: 100
+  history_context_ms: 500
+  prediction_horizons_ms: [50, 100, 200]
+  num_subcarriers: 58
+  environments: [A, B, C]
+  adapter:
+    dataset: MotionSourceRecognition
+    h5_key: CSI_amps
+    num_mimo_channels: 4
+    environment_role_map:
+      E13: A
+      E18: B
+      E16: C
+    per_environment_limit: 100
+    max_candidates_per_environment: 1000
+
+model:
+  type: gru
+  hidden_size: 64
+  num_layers: 1
+  dropout: 0.0
+
+training:
+  seed: 0
+  batch_size: 64
+  learning_rate: 0.001
+  num_epochs: 5
+  gradient_clip_norm: 1.0
+  checkpoint_dir: runs/csi_bench_subset/checkpoints
+
+maml:
+  meta_batch_size: 2
+  support_size: 10
+  query_size: 16
+  inner_steps: 1
+  inner_lr: 0.01
+  outer_lr: 0.001
+  num_outer_steps: 1000
+  first_order: true
+
+evaluation:
+  output_dir: runs/csi_bench_fair_eval
+  support_sizes: [10]
+  inner_steps: [1, 5]
+  guard_gap: 100
+  maml_adaptation_steps: 1
+  supervised_finetune_steps: 1
