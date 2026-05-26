@@ -259,7 +259,7 @@ class TestSupervisedTrainingReducesLoss:
 
         assert len(history) == 10
         # The loss should trend downward
-        assert history[-1] < history[0] + 1e-6, (
+        assert history[-1] < history[0], (
             f"loss did not decrease: {history[0]:.6f} -> {history[-1]:.6f}"
         )
 
