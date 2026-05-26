@@ -4,10 +4,10 @@ data:
   processed_dir: data/processed/phase2_event_screen
   raw_path: data/raw/MotionSourceRecognition
   sampling_rate_hz: 100
-  history_context_ms: 50
+  history_context_ms: 20    # 2 frames at 100 Hz
   prediction_horizons_ms: [500]    # 500 ms = 50 frames at 100 Hz
   feature_dim: 6
-  target_type: future_max_drop
+  target_type: threshold_crossing
   background_sources: [sub_Fan, sub_Human, sub_IRobot, sub_Pet]
   num_regimes: 5
   normalize: true

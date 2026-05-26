@@ -211,7 +211,7 @@ def inject_event(
     onset_frame: int,
     rng: np.random.Generator,
     subcarrier_mask: np.ndarray | None = None,
-    noise_std: float = 0.02,
+    noise_std: float = 0.15,
 ) -> np.ndarray:
     """Inject a regime-defined event into a CSI amplitude trace.
 

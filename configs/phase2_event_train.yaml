@@ -4,10 +4,10 @@ data:
   processed_dir: data/processed/phase2_event_train
   raw_path: data/raw/MotionSourceRecognition
   sampling_rate_hz: 100
-  history_context_ms: 50
+  history_context_ms: 20    # 2 frames at 100 Hz — too short to capture onset alone
   prediction_horizons_ms: [500]    # 500 ms = 50 frames at 100 Hz — long enough for regime-dependent recovery
   feature_dim: 6
-  target_type: future_max_drop
+  target_type: threshold_crossing
   background_sources: [sub_Fan, sub_Human, sub_IRobot, sub_Pet]
   num_regimes: 5
   normalize: true
@@ -26,7 +26,7 @@ training:
   seed: 7
   batch_size: 16
   learning_rate: 0.003
-  num_epochs: 10
+  num_epochs: 20    # more epochs needed with higher noise
   gradient_clip_norm: 1.0
   checkpoint_dir: runs/phase2_event_train/checkpoints
 
@@ -44,5 +44,8 @@ evaluation:
   output_dir: runs/phase2_event_train
   support_sizes_eval: [1, 5, 10]
   adaptation_steps_eval: [0, 1, 5]
-  guard_gap: 5                    # small guard → query starts near event transition
+  guard_gap: 5
   supervised_finetune_steps: 10
+
+screening:
+  finetune_steps: 50              # more steps for meaningful adaptation
