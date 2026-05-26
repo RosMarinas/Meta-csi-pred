@@ -48,6 +48,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "outer_lr": 1e-3,
         "num_outer_steps": 20,
         "first_order": True,
+        "tasks_per_trace": 1,
+        "dynamic_select": False,
+        "support_spacing": 1,
     },
     "evaluation": {
         "support_sizes": [10, 20],
@@ -128,7 +131,7 @@ def validate_guard_gap(config: dict[str, Any]) -> int:
     return guard_gap
 
 
-def merge_default_config(config: dict[str, Any]) -> dict[str, Any]:
+def merge_default_config(config: dict[str, Any], config_path: str | Path | None = None) -> dict[str, Any]:
     merged = _merge_defaults(DEFAULT_CONFIG, config)
 
     data = merged.get("data", {})
@@ -158,11 +161,14 @@ def merge_default_config(config: dict[str, Any]) -> dict[str, Any]:
         if "prediction_horizon" not in data:
             data["prediction_horizon"] = derived["prediction_horizons_frames"][0]
 
-    source = merged.get("data", {}).get("source", "synthetic")
-    if source != "synthetic" and merged["evaluation"]["output_dir"] == DEFAULT_CONFIG["evaluation"]["output_dir"]:
-        merged["evaluation"]["output_dir"] = f"runs/{source}_smoke"
-    if source != "synthetic" and merged["training"]["checkpoint_dir"] == DEFAULT_CONFIG["training"]["checkpoint_dir"]:
-        merged["training"]["checkpoint_dir"] = f"runs/{source}_smoke/checkpoints"
+    # Auto-derive output / checkpoint dirs from config filename when not
+    # explicitly set, so every experiment gets its own unique directory.
+    if config_path is not None:
+        stem = Path(config_path).stem
+        if merged["evaluation"]["output_dir"] == DEFAULT_CONFIG["evaluation"]["output_dir"]:
+            merged["evaluation"]["output_dir"] = f"runs/{stem}"
+        if merged["training"]["checkpoint_dir"] == DEFAULT_CONFIG["training"]["checkpoint_dir"]:
+            merged["training"]["checkpoint_dir"] = f"runs/{stem}/checkpoints"
     return merged
 
 

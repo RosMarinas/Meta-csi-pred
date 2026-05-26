@@ -122,7 +122,7 @@ def train_supervised(config: dict[str, Any]) -> Path:
 
 
 def run(config_path: str | Path) -> Path:
-    return train_supervised(merge_default_config(load_config(config_path)))
+    return train_supervised(merge_default_config(load_config(config_path), config_path))
 
 
 def main() -> None:

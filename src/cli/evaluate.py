@@ -123,25 +123,28 @@ def _evaluate_horizon(
         predictions: dict[str, np.ndarray] = {
             "persistence": x_query[:, -1, :].detach().cpu().numpy(),
         }
+
+        lr = float(config["maml"]["inner_lr"])
+
         if supervised is not None:
             predictions["supervised_zero_shot"] = _predict(supervised, x_query)
-            tuned, _ = finetune_model(
-                supervised,
-                x_support,
-                y_support,
-                steps=int(config["evaluation"].get("supervised_finetune_steps", 5)),
-                learning_rate=float(config["maml"]["inner_lr"]),
-            )
-            predictions["supervised_finetuned"] = _predict(tuned, x_query)
+            sup_steps = int(config["evaluation"].get("supervised_finetune_steps", 5))
+            if sup_steps > 0:
+                tuned, _ = finetune_model(supervised, x_support, y_support, steps=sup_steps, learning_rate=lr)
+                predictions["supervised_finetuned"] = _predict(tuned, x_query)
+
         if maml is not None:
-            adapted, _ = finetune_model(
-                maml,
-                x_support,
-                y_support,
-                steps=int(config["evaluation"].get("maml_adaptation_steps", config["maml"]["inner_steps"])),
-                learning_rate=float(config["maml"]["inner_lr"]),
-            )
-            predictions["maml_adapted"] = _predict(adapted, x_query)
+            predictions["maml_zero_shot"] = _predict(maml, x_query)
+            # Sweep over adaptation step counts from evaluation.inner_steps.
+            inner_steps = config["evaluation"].get("inner_steps", [5])
+            if isinstance(inner_steps, (int, float)):
+                inner_steps = [int(inner_steps)]
+            for steps in inner_steps:
+                steps = int(steps)
+                if steps <= 0:
+                    continue
+                adapted, _ = finetune_model(maml, x_support, y_support, steps=steps, learning_rate=lr)
+                predictions[f"maml_adapted_steps_{steps}"] = _predict(adapted, x_query)
 
         for method, pred in predictions.items():
             key = f"{method}_support_{support_size}_horizon_{horizon_frames}"
@@ -210,7 +213,7 @@ def evaluate(config: dict[str, Any]) -> Path:
 
 
 def run(config_path: str | Path) -> Path:
-    return evaluate(merge_default_config(load_config(config_path)))
+    return evaluate(merge_default_config(load_config(config_path), config_path))
 
 
 def main() -> None:

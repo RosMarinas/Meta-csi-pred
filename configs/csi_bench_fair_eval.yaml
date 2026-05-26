@@ -29,7 +29,7 @@ training:
   learning_rate: 0.001
   num_epochs: 5
   gradient_clip_norm: 1.0
-  checkpoint_dir: runs/csi_bench_subset/checkpoints
+  checkpoint_dir: runs/csi_bench_fair_eval/checkpoints
 
 maml:
   meta_batch_size: 2

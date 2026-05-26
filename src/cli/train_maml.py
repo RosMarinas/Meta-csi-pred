@@ -4,6 +4,8 @@ import argparse
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from src.cli.prepare_data import load_or_prepare_traces
 from src.cli.train_supervised import build_model, checkpoint_path, normalize_traces_for_training, prediction_horizon_ms, trace_windows
 from src.config.schema import load_config, merge_default_config, save_config, validate_guard_gap
@@ -17,22 +19,50 @@ def _tasks(config: dict[str, Any], traces: list[CsiTrace]) -> list[dict[str, Any
     support_size = int(config["maml"]["support_size"])
     query_size = int(config["maml"]["query_size"])
     guard_gap = validate_guard_gap(config)
-    needed = support_size + guard_gap + query_size
+    tasks_per_trace = int(config["maml"].get("tasks_per_trace", 1))
+    dynamic_select = bool(config["maml"].get("dynamic_select", False))
+    support_spacing = max(1, int(config["maml"].get("support_spacing", 1)))
+
+    # Support windows span (support_size-1)*support_spacing + 1 indices
+    support_span = (support_size - 1) * support_spacing + 1
+    needed = support_span + guard_gap + query_size
+
     for trace in traces:
         if trace.environment_id == "C":
             continue
         x_env, y_env = trace_windows(config, trace)
         if x_env.shape[0] < needed:
             continue
-        tasks.append(
-            {
-                "task_id": f"{trace.source}/{trace.environment_id}/{trace.segment_id}",
-                "support_X": x_env[:support_size],
-                "support_y": y_env[:support_size],
-                "query_X": x_env[support_size + guard_gap : support_size + guard_gap + query_size],
-                "query_y": y_env[support_size + guard_gap : support_size + guard_gap + query_size],
-            }
-        )
+
+        num_possible = x_env.shape[0] - needed + 1
+        num_tasks = min(tasks_per_trace, num_possible)
+
+        if dynamic_select and num_possible > num_tasks:
+            scores = np.empty(num_possible, dtype=np.float64)
+            for anchor in range(num_possible):
+                y_region = y_env[anchor : anchor + needed]
+                scores[anchor] = float(np.var(y_region))
+            anchors = list(np.argsort(scores)[-num_tasks:])
+        elif num_tasks == 1:
+            anchors = [0]
+        else:
+            anchors = list(np.linspace(0, num_possible - 1, num_tasks, dtype=int))
+
+        for anchor in sorted(anchors):
+            anchor = int(anchor)
+            support_indices = np.arange(
+                anchor, anchor + support_size * support_spacing, support_spacing
+            )[:support_size]
+            query_start = anchor + support_span + guard_gap
+            tasks.append(
+                {
+                    "task_id": f"{trace.source}/{trace.environment_id}/{trace.segment_id}/{anchor}",
+                    "support_X": x_env[support_indices],
+                    "support_y": y_env[support_indices],
+                    "query_X": x_env[query_start : query_start + query_size],
+                    "query_y": y_env[query_start : query_start + query_size],
+                }
+            )
     if not tasks:
         raise ValueError("no traces have enough windows for MAML support/query split")
     return tasks
@@ -76,7 +106,7 @@ def train_maml(config: dict[str, Any]) -> Path:
 
 
 def run(config_path: str | Path) -> Path:
-    return train_maml(merge_default_config(load_config(config_path)))
+    return train_maml(merge_default_config(load_config(config_path), config_path))
 
 
 def main() -> None:
