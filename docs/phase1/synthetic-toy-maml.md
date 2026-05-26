@@ -17,7 +17,7 @@ Default synthetic generation is unchanged. When the toy profile is enabled, `gen
 
 The event mechanisms are shared across environments A/B/C, while event type, start frame, duration, and magnitude vary by environment and segment. The variation is deterministic from the training seed, so repeated runs with the same config produce the same trace metadata and amplitudes.
 
-The quick config is [configs/synthetic_toy_maml.yaml](../configs/synthetic_toy_maml.yaml). It uses 8 segments per environment, 160 frames, 8 subcarriers, one 100 ms horizon, and small GRU/MAML settings so it runs quickly.
+The quick config is [configs/synthetic_toy_maml.yaml](../../configs/synthetic_toy_maml.yaml). It uses 8 segments per environment, 160 frames, 8 subcarriers, one 100 ms horizon, and small GRU/MAML settings so it runs quickly.
 
 Example trace metadata from the current run:
 

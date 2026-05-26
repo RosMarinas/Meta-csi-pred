@@ -9,8 +9,8 @@
 当前任务文档和设计文档的核心假设是：
 
 - `task.md` 把项目目标定义为“未知环境中的少样本快速适配”。
-- `docs/model-design.md` 第 6.3 节把 first-order MAML 设为第一版默认方案。
-- `docs/evaluation-design.md` 要求 MAML 与 supervised fine-tuning 在 held-out 环境 C 上做 few-shot 适配，并使用同一份 query 保证可比性。
+- `docs/phase1/model-design.md` 第 6.3 节把 first-order MAML 设为第一版默认方案。
+- `docs/phase1/evaluation-design.md` 要求 MAML 与 supervised fine-tuning 在 held-out 环境 C 上做 few-shot 适配，并使用同一份 query 保证可比性。
 
 这些文档默认认为：
 
@@ -167,11 +167,11 @@
 
 至少需要补充或修改以下文档：
 
-1. `docs/evaluation-design.md`
+1. `docs/phase1/evaluation-design.md`
    - 明确区分训练 inner steps 与评估 adaptation steps
    - 明确 supervised 与 MAML 的对比必须 step-matched
 
-2. `docs/model-design.md`
+2. `docs/phase1/model-design.md`
    - 标注当前实现固定为 first-order
    - 将 full MAML / second-order support 列为后续可验证分支，而不是“配置可切换”
 
@@ -204,4 +204,4 @@
    - `supervised finetune steps = 1/5`
 3. 为 `first_order=False` 增加实现与回归测试，确认 query loss 能通过 inner loop 影响 meta-init。
 4. 在相同预算下比较 first-order vs second-order。
-5. 若 support-size 曲线仍近乎平坦，再重做 task 构造设计评审，并更新 `task.md` / `docs/evaluation-design.md`。
+5. 若 support-size 曲线仍近乎平坦，再重做 task 构造设计评审，并更新 `task.md` / `docs/phase1/evaluation-design.md`。

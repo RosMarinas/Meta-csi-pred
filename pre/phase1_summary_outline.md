@@ -432,7 +432,7 @@ Phase 1 的最终结论：**Supervised Finetuning 已经足够好（zero-shot NM
 3. **一阶近似太弱**——二阶 MAML 可能更好
 4. **任务多样性不足**——固定前缀 episode 构造限制 MAML 学习空间
 
-**来源：** `docs/issues/dcr-csi-bench-maml-optimization.md`
+**来源：** `docs/phase1/issues/dcr-csi-bench-maml-optimization.md`
 
 ---
 
@@ -509,7 +509,7 @@ Phase 1 的最终结论：**Supervised Finetuning 已经足够好（zero-shot NM
 - 监督 zero-shot 已经极强（A/B/C 共享相似分布）
 - 固定前缀 episode 仅使用每条 trace 0.3% 的窗口
 
-**来源：** `docs/issues/csi-bench-task-validity.md`
+**来源：** `docs/phase1/issues/csi-bench-task-validity.md`
 
 ---
 
@@ -811,8 +811,8 @@ Phase 1 的最终结论：**Supervised Finetuning 已经足够好（zero-shot NM
 | 自适应扫描 | `report/csi_bench_adaptation_sweep.md` | 步数与 support 扫描 |
 | **任务演进** | `report/csi_bench_task_evolution.md` | 全面对比总结 |
 | 少样本总结 | `report/csi_bench_fewshot_adaptation_summary.md` | 收尾分析 |
-| Issue：DCR | `docs/issues/dcr-csi-bench-maml-optimization.md` | 设计评审与路径 |
-| Issue：任务有效性 | `docs/issues/csi-bench-task-validity.md` | 任务设计分析 |
+| Issue：DCR | `docs/phase1/issues/dcr-csi-bench-maml-optimization.md` | 设计评审与路径 |
+| Issue：任务有效性 | `docs/phase1/issues/csi-bench-task-validity.md` | 任务设计分析 |
 
 ### 9.3 关键图表位置
 

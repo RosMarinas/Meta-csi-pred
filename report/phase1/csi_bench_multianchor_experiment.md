@@ -67,7 +67,7 @@ Support-size curve remains flat. The 5-step adaptation on even 1 support sample 
 
 ## Interpretation
 
-The improvement from fixing task construction confirms the root cause analysis in `docs/issues/csi-bench-task-validity.md`: **the bottleneck was task construction, not MAML implementation or training budget.**
+The improvement from fixing task construction confirms the root cause analysis in `docs/phase1/issues/csi-bench-task-validity.md`: **the bottleneck was task construction, not MAML implementation or training budget.**
 
 However, the flat support-size curve suggests the current task design still doesn't fully test few-shot adaptation:
 - Within a trace, adjacent windows are highly correlated (10ms stride at 100Hz)

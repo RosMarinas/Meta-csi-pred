@@ -1,0 +1,47 @@
+data:
+  source: synthetic
+  synthetic_family: regime_switching_v1
+  processed_dir: data/processed/phase2_regime_train
+  sampling_rate_hz: 100
+  history_context_ms: 50
+  prediction_horizons_ms: [100]
+  num_subcarriers: 16
+  synthetic_num_channels: 16
+  synthetic_future_steps: 8
+  num_timesteps: 160
+  segments_per_env: 12
+  environments: [A, B, C]
+  normalize: true
+  noise_std: 0.06
+  temporal_amplitude: 0.55
+
+model:
+  type: gru
+  hidden_size: 16
+  num_layers: 1
+  dropout: 0.0
+
+training:
+  seed: 7
+  batch_size: 16
+  learning_rate: 0.003
+  num_epochs: 6
+  gradient_clip_norm: 1.0
+  checkpoint_dir: runs/phase2_regime_train/checkpoints
+
+maml:
+  meta_batch_size: 2
+  support_size: 12
+  query_size: 24
+  inner_steps: 1
+  inner_lr: 0.01
+  outer_lr: 0.003
+  num_outer_steps: 120
+  first_order: true
+
+evaluation:
+  output_dir: runs/phase2_regime_train
+  support_sizes: [12]
+  inner_steps: [1]
+  guard_gap: 16
+  fine_tune_steps: 3

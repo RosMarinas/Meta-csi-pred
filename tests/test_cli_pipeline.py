@@ -81,6 +81,61 @@ def test_ensure_synthetic_processed_regenerates_when_synthetic_profile_changes(t
     assert any("event_type" in trace.metadata["synthetic"] for trace in toy_traces)
 
 
+def test_merge_default_config_accepts_phase2_regime_family():
+    from src.config.schema import merge_default_config
+
+    config = merge_default_config(
+        {
+            "data": {
+                "source": "synthetic",
+                "prediction_horizons_ms": [100],
+            },
+            "training": {"seed": 0},
+        }
+    )
+
+    assert config["data"]["synthetic_family"] == "regime_switching_v1"
+    assert config["data"]["synthetic_num_channels"] == 16
+    assert config["data"]["synthetic_future_steps"] == 8
+    assert config["evaluation"]["output_dir"] == "runs/synthetic_smoke"
+
+
+def test_load_or_prepare_traces_uses_phase2_synthetic_family(monkeypatch):
+    from src.cli import prepare_data
+
+    captured = {}
+
+    def fake_generate_synthetic_traces(**kwargs):
+        captured.update(kwargs)
+        return []
+
+    monkeypatch.setattr(prepare_data, "generate_synthetic_trace_objects", fake_generate_synthetic_traces)
+
+    config = {
+        "data": {
+            "source": "synthetic",
+            "synthetic_family": "regime_switching_v1",
+            "processed_dir": "tmp/phase2",
+            "environments": ["A"],
+            "segments_per_env": 1,
+            "num_timesteps": 8,
+            "num_subcarriers": 3,
+            "synthetic_num_channels": 11,
+            "synthetic_future_steps": 5,
+        },
+        "training": {"seed": 0},
+    }
+
+    cache_config = prepare_data._synthetic_generation_config(config)
+
+    assert "synthetic_profile" not in cache_config["data"]
+
+    prepare_data.generate_synthetic_traces(config)
+
+    assert captured["num_subcarriers"] == 11
+    assert "synthetic_profile" not in captured
+
+
 def test_load_or_prepare_traces_keeps_synthetic_prepare_behavior(monkeypatch):
     from src.cli import prepare_data
 

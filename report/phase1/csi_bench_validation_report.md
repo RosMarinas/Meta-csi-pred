@@ -1,7 +1,7 @@
 # CSI-Bench MAML Validation Report
 
 日期：2026-05-26  
-基于 Issue: `docs/issues/dcr-csi-bench-maml-optimization.md`
+基于 Issue: `docs/phase1/issues/dcr-csi-bench-maml-optimization.md`
 
 ## 1. 代码改动总结
 

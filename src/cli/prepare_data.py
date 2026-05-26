@@ -9,6 +9,8 @@ from src.config.schema import load_config, merge_default_config, save_config
 from src.data.csi_bench_adapter import persistence_horizon_sweep, save_motion_source_subset
 from src.data.manifests import load_manifest, save_manifest
 from src.data.synthetic import generate_synthetic_traces as generate_synthetic_trace_objects
+from collections.abc import Sequence
+
 from src.data.traces import CsiTrace
 
 
@@ -217,7 +219,7 @@ def prepare_phase2a(config: dict[str, Any]) -> list[CsiTrace]:
     return traces
 
 
-def run(config_path: str | Path) -> list[Path]:
+def run(config_path: str | Path) -> Sequence[Path | CsiTrace]:
     config = merge_default_config(load_config(config_path))
     source = config["data"]["source"]
     if source == "csi_bench" and _is_phase2a(config.get("data", {})):
