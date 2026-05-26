@@ -33,7 +33,7 @@ class SemiSyntheticEpisode:
             the MAML support set.
         query_indices: Frame indices (into the background trace) used as
             the MAML query set.
-        target: Target values for each window, shape (num_windows,). The
+        target: Target values for each window, shape ``(num_windows, 1)``. The
             semantics depend on ``target_type``.  ``None`` when targets have
             not yet been generated.
         target_type: One of "future_max_drop" | "threshold_crossing".

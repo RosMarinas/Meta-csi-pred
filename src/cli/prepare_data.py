@@ -22,6 +22,11 @@ from src.data.semi_synthetic import (
     build_background_pool,
     generate_semi_synthetic_episode,
 )
+from src.data.targets import (
+    compute_future_max_drop,
+    compute_per_trace_median_threshold,
+    compute_threshold_crossing,
+)
 from src.data.synthetic import generate_synthetic_traces as generate_synthetic_trace_objects
 from src.data.traces import CsiTrace
 
@@ -290,6 +295,48 @@ def prepare_phase2a(config: dict[str, Any]) -> list[CsiTrace]:
             # Extract injected CSI amplitude from episode metadata
             injected = np.asarray(episode.metadata["injected_csi_amplitude"])
 
+            # ------------------------------------------------------------------
+            # Compute risk-oriented target
+            # ------------------------------------------------------------------
+            history_window = int(data_config.get("history_window", 10))
+            prediction_horizon = int(
+                data_config.get("prediction_horizon",
+                                data_config.get("prediction_horizons_frames", [5])[0])
+            )
+            target_type = str(data_config.get("target_type", "future_max_drop"))
+            threshold_config = data_config.get("threshold", "per_trace_median")
+
+            all_indices = np.concatenate(
+                [episode.support_indices, episode.query_indices],
+            ).astype(int)
+
+            if target_type == "threshold_crossing":
+                drops = compute_future_max_drop(
+                    injected, all_indices, history_window, prediction_horizon,
+                )
+                if isinstance(threshold_config, (int, float)):
+                    threshold = float(threshold_config)
+                else:
+                    threshold = compute_per_trace_median_threshold(
+                        injected, all_indices, history_window, prediction_horizon,
+                    )
+                targets = compute_threshold_crossing(drops, threshold)
+                target_meta: dict[str, object] = {
+                    "target": targets[:, 0].tolist(),
+                    "target_type": target_type,
+                    "threshold": threshold,
+                }
+            else:
+                targets = compute_future_max_drop(
+                    injected, all_indices, history_window, prediction_horizon,
+                )
+                target_meta = {
+                    "target": targets[:, 0].tolist(),
+                    "target_type": target_type,
+                }
+
+            episode.target = targets
+
             # Reduce features
             reduced = reducer.transform_array(injected)
             timestamps = np.arange(reduced.shape[0], dtype=np.float64)
@@ -312,11 +359,11 @@ def prepare_phase2a(config: dict[str, Any]) -> list[CsiTrace]:
                         "episode_length": episode_length,
                         "support_indices": episode.support_indices.tolist(),
                         "query_indices": episode.query_indices.tolist(),
-                        "target_type": str(data_config.get("target_type", "future_max_drop")),
                         "feature_dim": feature_dim,
                         "pca_explained_variance": reducer._fit_metadata.get(
                             "total_explained_variance", None
                         ),
+                        **target_meta,
                     },
                 },
             ).validate()
