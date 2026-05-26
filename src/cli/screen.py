@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from src.cli.prepare_data import load_or_prepare_traces
+from src.cli.prepare_data import _is_phase2a, load_or_prepare_traces
 from src.cli.train_supervised import normalize_traces_for_training
 from src.config.schema import load_config, merge_default_config
 from src.data.traces import CsiTrace
@@ -93,7 +93,11 @@ def run_screening_pipeline(config_path: str | Path, device: str = "cpu") -> dict
 
     # Load traces
     traces: list[CsiTrace] = load_or_prepare_traces(config)
-    traces, _ = normalize_traces_for_training(config, traces)
+
+    # Phase 2A traces use source labels (sub_Fan, etc.) as environment_id,
+    # not Phase 1's A/B/C convention — skip normalization for Phase 2A.
+    if not _is_phase2a(config.get("data", {})):
+        traces, _ = normalize_traces_for_training(config, traces)
 
     # Convert to episode data
     episodes = extract_episodes_from_traces(traces)

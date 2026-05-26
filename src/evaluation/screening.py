@@ -186,6 +186,7 @@ def run_layer0_triviality(
     support_size: int = 5,
     query_size: int = 16,
     device: str | torch.device = "cpu",
+    model: nn.Module | None = None,
 ) -> dict[str, Any]:
     """Compare trivial (zero) baseline vs supervised zero-shot.
 
@@ -193,9 +194,20 @@ def run_layer0_triviality(
     matches or exceeds zero-shot performance).  For risk-oriented targets
     (future_max_drop, threshold_crossing), the trivial baseline predicts
     zero — no future drop, no threshold crossing.
+
+    Args:
+        episodes: All episodes.
+        config: Experiment config.
+        history_window: History window for frame features.
+        support_size: Support size used for triviality check.
+        query_size: Query size used for triviality check.
+        device: Torch device.
+        model: Pre-trained model for zero-shot evaluation. If None, builds a
+            fresh untrained model (results may vary with random init).
     """
     rng = np.random.default_rng(42)
-    model = build_screening_model(config).to(device)
+    if model is None:
+        model = build_screening_model(config).to(device)
 
     trivial_metrics_list: list[dict[str, float]] = []
     zero_shot_metrics_list: list[dict[str, float]] = []
@@ -568,10 +580,11 @@ def run_screening(
         "layers": {},
     }
 
-    # L0: Triviality (no trained model needed)
+    # L0: Triviality (uses supervised model for zero-shot if available)
     l0 = run_layer0_triviality(
         episodes, config, history_window=history_window,
-        support_size=support_size, query_size=query_size, device=device,
+        support_size=support_size, query_size=query_size,
+        device=device, model=supervised_model,
     )
     report["layers"]["layer0_triviality"] = l0
 

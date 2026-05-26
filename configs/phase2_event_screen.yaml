@@ -2,6 +2,7 @@ data:
   source: csi_bench
   synthetic_family: semi_synthetic_events
   processed_dir: data/processed/phase2_event_screen
+  raw_path: data/raw/MotionSourceRecognition
   sampling_rate_hz: 100
   history_context_ms: 50
   prediction_horizons_ms: [100]
@@ -10,6 +11,10 @@ data:
   background_sources: [sub_Fan, sub_Human, sub_IRobot, sub_Pet]
   num_regimes: 5
   normalize: true
+  adapter:
+    num_subcarriers: 58
+    num_mimo_channels: 4
+    h5_key: CSI_amps
 
 model:
   type: gru
