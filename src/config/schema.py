@@ -12,6 +12,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "data": {
         "source": "synthetic",
         "processed_dir": "data/processed/synthetic_smoke",
+        "synthetic_family": "regime_switching_v1",
         "sampling_rate_hz": 100,
         "history_context_ms": 100,
         "prediction_horizons_ms": [10, 20, 50, 100],
@@ -24,6 +25,16 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "normalize": True,
         "noise_std": 0.08,
         "temporal_amplitude": 0.8,
+        "synthetic_num_channels": 16,
+        "synthetic_future_steps": 8,
+        # Phase 2A fields
+        "feature_dim": 6,
+        "target_type": "future_max_drop",
+        "threshold": "per_trace_median",
+        "background_sources": ["sub_Fan", "sub_Human", "sub_IRobot", "sub_Pet"],
+        "num_regimes": 5,
+        "support_sizes_eval": [1, 5, 10],
+        "adaptation_steps_eval": [0, 1, 5],
     },
     "model": {
         "type": "gru",

@@ -12,18 +12,43 @@ from src.data.synthetic import generate_synthetic_traces as generate_synthetic_t
 from src.data.traces import CsiTrace
 
 
+def _is_phase2_regime_family(data_config: dict[str, Any]) -> bool:
+    return str(data_config.get("synthetic_family", "")) == "regime_switching_v1"
+
+
+def _is_phase2a(data_config: dict[str, Any]) -> bool:
+    """Return True when the config requests the Phase 2A semi-synthetic event pipeline."""
+    return str(data_config.get("synthetic_family", "")) == "semi_synthetic_events"
+
+
 def _synthetic_generation_config(config: dict[str, Any]) -> dict[str, Any]:
     data_config = config["data"]
+    generation_data = {
+        "environments": [str(env) for env in data_config["environments"]],
+        "segments_per_env": int(data_config.get("segments_per_env", 2)),
+        "num_timesteps": int(data_config["num_timesteps"]),
+        "noise_std": float(data_config.get("noise_std", 0.03)),
+        "temporal_amplitude": float(data_config.get("temporal_amplitude", 0.25)),
+    }
+    if _is_phase2_regime_family(data_config):
+        generation_data.update(
+            {
+                "synthetic_family": "regime_switching_v1",
+                "synthetic_num_channels": int(
+                    data_config.get("synthetic_num_channels", data_config["num_subcarriers"])
+                ),
+                "synthetic_future_steps": int(data_config["synthetic_future_steps"]),
+            }
+        )
+    else:
+        generation_data.update(
+            {
+                "num_subcarriers": int(data_config["num_subcarriers"]),
+                "synthetic_profile": data_config.get("synthetic_profile"),
+            }
+        )
     return {
-        "data": {
-            "environments": [str(env) for env in data_config["environments"]],
-            "segments_per_env": int(data_config.get("segments_per_env", 2)),
-            "num_timesteps": int(data_config["num_timesteps"]),
-            "num_subcarriers": int(data_config["num_subcarriers"]),
-            "noise_std": float(data_config.get("noise_std", 0.03)),
-            "temporal_amplitude": float(data_config.get("temporal_amplitude", 0.25)),
-            "synthetic_profile": data_config.get("synthetic_profile"),
-        },
+        "data": generation_data,
         "training": {
             "seed": int(config["training"]["seed"]),
         },
@@ -44,16 +69,25 @@ def _processed_synthetic_config_matches(config: dict[str, Any]) -> bool:
 
 def generate_synthetic_traces(config: dict[str, Any]) -> list[CsiTrace]:
     data_config = config["data"]
-    traces = generate_synthetic_trace_objects(
-        environments=tuple(str(env) for env in data_config["environments"]),
-        segments_per_env=int(data_config.get("segments_per_env", 2)),
-        length=int(data_config["num_timesteps"]),
-        num_subcarriers=int(data_config["num_subcarriers"]),
-        seed=int(config["training"]["seed"]),
-        noise_std=float(data_config.get("noise_std", 0.03)),
-        temporal_amplitude=float(data_config.get("temporal_amplitude", 0.25)),
-        synthetic_profile=data_config.get("synthetic_profile"),
-    )
+    generation_kwargs: dict[str, Any] = {
+        "environments": tuple(str(env) for env in data_config["environments"]),
+        "segments_per_env": int(data_config.get("segments_per_env", 2)),
+        "length": int(data_config["num_timesteps"]),
+        "seed": int(config["training"]["seed"]),
+        "noise_std": float(data_config.get("noise_std", 0.03)),
+        "temporal_amplitude": float(data_config.get("temporal_amplitude", 0.25)),
+    }
+    if _is_phase2_regime_family(data_config):
+        generation_kwargs["num_subcarriers"] = int(
+            data_config.get("synthetic_num_channels", data_config["num_subcarriers"])
+        )
+        if int(data_config["synthetic_future_steps"]) <= 0:
+            raise ValueError("synthetic_future_steps must be positive for regime_switching_v1")
+    else:
+        generation_kwargs["num_subcarriers"] = int(data_config["num_subcarriers"])
+        generation_kwargs["synthetic_profile"] = data_config.get("synthetic_profile")
+
+    traces = generate_synthetic_trace_objects(**generation_kwargs)
     return traces
 
 
@@ -158,6 +192,29 @@ def load_or_prepare_traces(config: dict[str, Any]) -> list[CsiTrace]:
     if source == "csi_bench":
         return load_processed_traces(config)
     raise NotImplementedError(f"loading traces does not support source={source!r}")
+
+
+def prepare_phase2a(config: dict[str, Any]) -> list[CsiTrace]:
+    """Load background traces for Phase 2A semi-synthetic event pipeline.
+
+    This stub currently loads pre-processed CSI-Bench traces from the
+    processed directory and attaches Phase 2A metadata.
+
+    Future tasks will:
+        1. Filter traces by ``background_sources`` (Task 2).
+        2. Inject event regimes onto the background (Task 2).
+        3. Generate episode targets (Task 3).
+    """
+    traces = load_processed_traces(config)
+    data_config = config["data"]
+    for trace in traces:
+        trace.metadata["phase2a"] = {
+            "synthetic_family": "semi_synthetic_events",
+            "background_sources": list(data_config.get("background_sources", [])),
+            "target_type": str(data_config.get("target_type", "future_max_drop")),
+            "feature_dim": int(data_config.get("feature_dim", 6)),
+        }
+    return traces
 
 
 def run(config_path: str | Path) -> list[Path]:
