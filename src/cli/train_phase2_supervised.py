@@ -22,6 +22,7 @@ from src.evaluation.screening import build_screening_model
 from src.evaluation.support_controls import (
     _window_features,
     extract_episodes_from_traces,
+    filter_episodes_by_split,
 )
 from src.training.checkpoints import save_checkpoint
 from src.training.supervised import train_supervised as train_supervised_loop
@@ -35,6 +36,7 @@ from src.training.supervised import train_supervised as train_supervised_loop
 def build_phase2a_training_data(
     episodes: list,
     history_window: int = 10,
+    split: str | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Extract (history_window, feature_dim) -> scalar target pairs.
 
@@ -53,7 +55,7 @@ def build_phase2a_training_data(
     """
     X_list: list[np.ndarray] = []
     y_list: list[np.ndarray] = []
-    for ep in episodes:
+    for ep in filter_episodes_by_split(episodes, split):
         X_ep = _window_features(ep.features, ep.indices, history_window)
         X_list.append(X_ep)
         y_list.append(np.asarray(ep.targets, dtype=np.float64).ravel())
@@ -102,12 +104,13 @@ def train_supervised(config: dict[str, Any]) -> Path:
     history_window = int(data_config.get("history_window", 10))
 
     X_train, y_train = build_phase2a_training_data(
-        episodes, history_window=history_window,
+        episodes, history_window=history_window, split="train",
     )
 
     model = build_screening_model(config)
 
     gradient_clip_norm = config["training"].get("gradient_clip_norm")
+    target_type = str(data_config.get("target_type", "future_max_drop"))
     loss_history = train_supervised_loop(
         model,
         X_train,
@@ -117,6 +120,7 @@ def train_supervised(config: dict[str, Any]) -> Path:
         learning_rate=float(config["training"]["learning_rate"]),
         gradient_clip_norm=None if gradient_clip_norm is None else float(gradient_clip_norm),
         seed=int(config["training"]["seed"]),
+        loss_name="bce" if target_type == "threshold_crossing" else "mse",
     )
 
     path = checkpoint_path(config)

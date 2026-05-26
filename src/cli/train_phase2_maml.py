@@ -21,6 +21,7 @@ from src.evaluation.screening import build_screening_model
 from src.evaluation.support_controls import (
     _window_features,
     extract_episodes_from_traces,
+    filter_episodes_by_split,
     group_episodes_by_regime,
 )
 from src.training.checkpoints import save_checkpoint
@@ -37,6 +38,7 @@ def build_phase2a_maml_tasks(
     support_size: int,
     query_size: int,
     history_window: int = 10,
+    split: str | None = None,
 ) -> list[dict]:
     """Group episodes by regime, build MAML tasks with support/query splits.
 
@@ -58,7 +60,7 @@ def build_phase2a_maml_tasks(
         ValueError: If no tasks can be built.
     """
     tasks: list[dict] = []
-    groups = group_episodes_by_regime(episodes)
+    groups = group_episodes_by_regime(filter_episodes_by_split(episodes, split))
 
     for regime_id, group_eps in groups.items():
         for i, ep in enumerate(group_eps):
@@ -126,6 +128,7 @@ def train_maml(config: dict[str, Any]) -> Path:
         support_size=int(maml_cfg["support_size"]),
         query_size=int(maml_cfg["query_size"]),
         history_window=history_window,
+        split="train",
     )
 
     model = build_screening_model(config)

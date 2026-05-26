@@ -48,7 +48,7 @@ def dummy_episodes():
                     support_mask=support_mask,
                     query_mask=query_mask,
                     onset_frame=40,
-                    metadata={},
+                    metadata={"phase2a": {"split": "train" if len(episodes) < 2 else "eval"}},
                 )
             )
     return episodes
@@ -133,6 +133,19 @@ class TestBuildPhase2aTrainingData:
         X, y = build_phase2a_training_data(dummy_episodes, history_window=10)
         assert np.all(np.isfinite(X))
         assert np.all(np.isfinite(y))
+
+    def test_can_filter_to_train_split(self, dummy_episodes):
+        from src.cli.train_phase2_supervised import build_phase2a_training_data
+
+        X, y = build_phase2a_training_data(
+            dummy_episodes,
+            history_window=10,
+            split="train",
+        )
+
+        # Only the first two episodes are marked train.
+        assert X.shape[0] == 100
+        assert y.shape == (100, 1)
 
 
 # ---------------------------------------------------------------------------
@@ -229,6 +242,19 @@ class TestBuildPhase2aMamlTasks:
         for task in tasks:
             for key in ("support_X", "support_y", "query_X", "query_y"):
                 assert np.all(np.isfinite(task[key]))
+
+    def test_can_filter_to_train_split(self, dummy_episodes):
+        from src.cli.train_phase2_maml import build_phase2a_maml_tasks
+
+        tasks = build_phase2a_maml_tasks(
+            dummy_episodes,
+            support_size=10,
+            query_size=8,
+            history_window=10,
+            split="train",
+        )
+
+        assert len(tasks) == 2
 
 
 # ---------------------------------------------------------------------------

@@ -25,6 +25,7 @@ def train_supervised(
     gradient_clip_norm: float | None = None,
     seed: int = 0,
     device: str | torch.device = "cpu",
+    loss_name: str = "mse",
 ) -> list[float]:
     set_seed(seed)
     model.to(device)
@@ -39,7 +40,7 @@ def train_supervised(
         generator=loader_generator,
     )
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
-    criterion = nn.MSELoss()
+    criterion = nn.BCEWithLogitsLoss() if loss_name == "bce" else nn.MSELoss()
     history: list[float] = []
 
     for _ in range(num_epochs):

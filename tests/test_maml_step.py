@@ -131,6 +131,40 @@ def test_finetune_steps_control_number_of_updates():
         assert not torch.allclose(p1, p2)
 
 
+def test_binary_head_only_finetune_only_updates_head_parameters():
+    class TinyHeadModel(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.backbone = torch.nn.GRU(input_size=1, hidden_size=2, batch_first=True)
+            self.head = torch.nn.Linear(2, 1)
+
+        def forward(self, x):
+            _, hidden = self.backbone(x)
+            return self.head(hidden[-1])
+
+    model = TinyHeadModel()
+    before = {name: param.detach().clone() for name, param in model.named_parameters()}
+    support_X = torch.randn(6, 2, 1)
+    support_y = torch.randint(0, 2, (6, 1), dtype=torch.float32)
+
+    tuned_model, history = finetune_model(
+        model,
+        support_X,
+        support_y,
+        steps=3,
+        learning_rate=0.1,
+        loss_name="bce",
+        parameter_scope="head",
+    )
+
+    assert len(history) == 3
+    for name, param in tuned_model.named_parameters():
+        if name.startswith("head."):
+            assert not torch.allclose(before[name], param)
+        else:
+            assert torch.allclose(before[name], param)
+
+
 def test_maml_adaptation_steps_reads_evaluation_field():
     """maml_adaptation_steps in evaluation section must be used directly."""
     config_default = {"evaluation": {"maml_adaptation_steps": 7}, "maml": {"inner_steps": 1}}

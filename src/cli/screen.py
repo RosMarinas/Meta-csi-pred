@@ -16,7 +16,7 @@ from src.cli.train_supervised import normalize_traces_for_training
 from src.config.schema import load_config, merge_default_config
 from src.data.traces import CsiTrace
 from src.evaluation.screening import build_screening_model, run_screening
-from src.evaluation.support_controls import extract_episodes_from_traces
+from src.evaluation.support_controls import extract_episodes_from_traces, filter_episodes_by_split
 from src.training.checkpoints import load_checkpoint
 
 
@@ -101,6 +101,9 @@ def run_screening_pipeline(config_path: str | Path, device: str = "cpu") -> dict
 
     # Convert to episode data
     episodes = extract_episodes_from_traces(traces)
+    eval_episodes = filter_episodes_by_split(episodes, "eval")
+    if eval_episodes:
+        episodes = eval_episodes
 
     if not episodes:
         return {

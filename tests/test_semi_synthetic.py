@@ -324,8 +324,8 @@ class TestGenerateEpisode:
         )
         assert len(episode.support_indices) == 10
         assert len(episode.query_indices) == 16
-        # Support should be before or near onset
-        assert np.all(episode.support_indices <= 100)
+        # Support should begin at or after onset so support/query labels are aligned.
+        assert np.all(episode.support_indices >= episode.metadata["onset_frame"])
         # Query should be well after support
         assert np.all(episode.query_indices > episode.support_indices[-1] + 15)
 

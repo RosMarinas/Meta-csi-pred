@@ -51,6 +51,21 @@ class EpisodeData:
         self.query_mask = np.asarray(self.query_mask)
 
 
+def episode_split(episode: EpisodeData) -> str | None:
+    meta = episode.metadata.get("phase2a", {})
+    split = meta.get("split")
+    return None if split is None else str(split)
+
+
+def filter_episodes_by_split(
+    episodes: list[EpisodeData],
+    split: str | None,
+) -> list[EpisodeData]:
+    if split is None:
+        return list(episodes)
+    return [episode for episode in episodes if episode_split(episode) == split]
+
+
 def extract_episodes_from_traces(
     traces: list[CsiTrace],
 ) -> list[EpisodeData]:

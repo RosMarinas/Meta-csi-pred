@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -264,13 +265,20 @@ def prepare_phase2a(config: dict[str, Any]) -> list[CsiTrace]:
     reducer = PCAReducer(n_components=n_pca)
     reducer.fit(traces)
 
-    # 4. Generate episodes
+    # 4. Generate episodes (first pass: compute drops)
     regime_ids = list(REGIME_PARAMS.keys())[:num_regimes]
     rng = np.random.default_rng(int(config["training"]["seed"]))
     episode_traces: list[CsiTrace] = []
+    all_drops: list[np.ndarray] = []  # buffer for global threshold calibration
+
+    def _split_for_background(trace: CsiTrace) -> str:
+        key = f"{trace.session_id}:{trace.segment_id}".encode("utf-8")
+        bucket = int(hashlib.md5(key).hexdigest()[:8], 16) % 5
+        return "eval" if bucket == 0 else "train"
 
     for background_trace, source_label in pool:
         T = background_trace.csi_amplitude.shape[0]
+        split = _split_for_background(background_trace)
         for regime_id in regime_ids:
             # Random onset between 10% and 50% of trace length
             onset_frame = int(rng.integers(T // 10, T // 2))
@@ -309,33 +317,16 @@ def prepare_phase2a(config: dict[str, Any]) -> list[CsiTrace]:
             all_indices = np.concatenate(
                 [episode.support_indices, episode.query_indices],
             ).astype(int)
+            drops = compute_future_max_drop(
+                injected, all_indices, history_window, prediction_horizon,
+            )
 
             if target_type == "threshold_crossing":
-                drops = compute_future_max_drop(
-                    injected, all_indices, history_window, prediction_horizon,
-                )
-                if isinstance(threshold_config, (int, float)):
-                    threshold = float(threshold_config)
-                else:
-                    threshold = compute_per_trace_median_threshold(
-                        injected, all_indices, history_window, prediction_horizon,
-                    )
-                targets = compute_threshold_crossing(drops, threshold)
-                target_meta: dict[str, object] = {
-                    "target": targets[:, 0].tolist(),
-                    "target_type": target_type,
-                    "threshold": threshold,
-                }
+                # Buffer drops for global calibration; store temporary targets
+                all_drops.append(drops.ravel())
+                targets = drops
             else:
-                targets = compute_future_max_drop(
-                    injected, all_indices, history_window, prediction_horizon,
-                )
-                target_meta = {
-                    "target": targets[:, 0].tolist(),
-                    "target_type": target_type,
-                }
-
-            episode.target = targets
+                targets = drops
 
             # Reduce features
             reduced = reducer.transform_array(injected)
@@ -352,6 +343,7 @@ def prepare_phase2a(config: dict[str, Any]) -> list[CsiTrace]:
                     "phase2a": {
                         "synthetic_family": "semi_synthetic_events",
                         "background_source": source_label,
+                        "split": split,
                         "background_segment_id": background_trace.segment_id,
                         "regime_id": regime_id,
                         "regime_params": dict(episode.regime.params),
@@ -363,7 +355,8 @@ def prepare_phase2a(config: dict[str, Any]) -> list[CsiTrace]:
                         "pca_explained_variance": reducer._fit_metadata.get(
                             "total_explained_variance", None
                         ),
-                        **target_meta,
+                        "target": targets[:, 0].tolist(),
+                        "target_type": target_type if target_type != "threshold_crossing" else "future_max_drop",
                     },
                 },
             ).validate()
@@ -371,6 +364,30 @@ def prepare_phase2a(config: dict[str, Any]) -> list[CsiTrace]:
 
     if not episode_traces:
         raise ValueError("no semi-synthetic episodes could be generated")
+
+    # 5. Second pass for threshold_crossing: calibrate threshold globally
+    if target_type == "threshold_crossing" and str(threshold_config) == "per_episode_jitter":
+        global_drops = np.concatenate(all_drops)
+        # Exclude near-zero drops (from flat/recovered regions) so the
+        # threshold operates on meaningful drop values.
+        pos = global_drops[global_drops > 1e-4]
+        if len(pos) < 10:
+            pos = global_drops
+        lo = float(np.percentile(pos, 10))
+        hi = float(np.percentile(pos, 50))
+        print(f"[prepare_phase2a] global pos-drop p30={lo:.4f} p80={hi:.4f}  "
+              f"n_episodes={len(episode_traces)}  pos_frac={len(pos)/len(global_drops):.3f}")
+        rng2 = np.random.default_rng(int(config["training"]["seed"]) + 999)
+        for trace in episode_traces:
+            meta = trace.metadata["phase2a"]
+            targets = np.asarray(meta["target"], dtype=np.float64)
+            threshold = float(rng2.uniform(lo, hi))
+            binary = compute_threshold_crossing(targets[:, None], threshold)[:, 0].tolist()
+            meta["raw_drops"] = meta["target"]
+            meta["target"] = binary
+            meta["target_type"] = "threshold_crossing"
+            meta["threshold"] = threshold
+            meta["threshold_mode"] = "per_episode_jitter"
 
     return episode_traces
 

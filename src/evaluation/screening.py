@@ -108,11 +108,16 @@ def _reshape_target_2d(y: np.ndarray) -> np.ndarray:
     return y
 
 
+def _is_binary_target(config: dict[str, Any]) -> bool:
+    return str(config.get("data", {}).get("target_type", "future_max_drop")) == "threshold_crossing"
+
+
 def _evaluate_on_query(
     model: nn.Module,
     query_X: np.ndarray,
     query_y: np.ndarray,
     device: str | torch.device = "cpu",
+    binary_target: bool = False,
 ) -> dict[str, float]:
     """Run the model on query data and return metrics.
 
@@ -128,7 +133,10 @@ def _evaluate_on_query(
         _to_tensor(target_2d, device),
         device=device,
     )
-    return compute_metrics(preds.numpy().ravel(), target_flat)
+    pred_values = preds.numpy().ravel()
+    if binary_target:
+        pred_values = 1.0 / (1.0 + np.exp(-pred_values))
+    return compute_metrics(pred_values, target_flat)
 
 
 def _average_metrics(metrics_list: list[dict[str, float]]) -> dict[str, float]:
@@ -208,6 +216,7 @@ def run_layer0_triviality(
     rng = np.random.default_rng(42)
     if model is None:
         model = build_screening_model(config).to(device)
+    binary_target = _is_binary_target(config)
 
     trivial_metrics_list: list[dict[str, float]] = []
     zero_shot_metrics_list: list[dict[str, float]] = []
@@ -225,7 +234,9 @@ def run_layer0_triviality(
 
         # Zero-shot: evaluate the untrained model on query
         zs_model = deepcopy(model)
-        zs_metrics = _evaluate_on_query(zs_model, query_X, query_y, device)
+        zs_metrics = _evaluate_on_query(
+            zs_model, query_X, query_y, device, binary_target=binary_target,
+        )
         zero_shot_metrics_list.append(zs_metrics)
 
     avg_trivial = _average_metrics(trivial_metrics_list)
@@ -290,6 +301,7 @@ def run_layer1_adaptation_necessity(
     finetune_lr = float(
         layer_config.get("finetune_lr", config.get("training", {}).get("learning_rate", 1e-3))
     )
+    binary_target = _is_binary_target(config)
 
     zero_shot_list: list[dict[str, float]] = []
     finetune_list: list[dict[str, float]] = []
@@ -302,7 +314,9 @@ def run_layer1_adaptation_necessity(
 
         # Zero-shot
         zs_model = deepcopy(model)
-        zs_metrics = _evaluate_on_query(zs_model, query_X, query_y, device)
+        zs_metrics = _evaluate_on_query(
+            zs_model, query_X, query_y, device, binary_target=binary_target,
+        )
         zero_shot_list.append(zs_metrics)
 
         # Finetune (reshape target to match model output dim)
@@ -313,8 +327,12 @@ def run_layer1_adaptation_necessity(
             steps=finetune_steps,
             learning_rate=finetune_lr,
             device=device,
+            loss_name="bce" if binary_target else "mse",
+            parameter_scope=layer_config.get("parameter_scope", "bias_only"),
         )
-        ft_metrics = _evaluate_on_query(ft_model, query_X, query_y, device)
+        ft_metrics = _evaluate_on_query(
+            ft_model, query_X, query_y, device, binary_target=binary_target,
+        )
         finetune_list.append(ft_metrics)
 
     avg_zero_shot = _average_metrics(zero_shot_list)
@@ -377,6 +395,7 @@ def run_layer2_support_informativeness(
     finetune_lr = float(
         layer_config.get("finetune_lr", config.get("training", {}).get("learning_rate", 1e-3))
     )
+    binary_target = _is_binary_target(config)
 
     controls = ["correct", "mismatched", "weak"]
     results: dict[str, Any] = {}
@@ -401,8 +420,12 @@ def run_layer2_support_informativeness(
                     steps=finetune_steps,
                     learning_rate=finetune_lr,
                     device=device,
+                    loss_name="bce" if binary_target else "mse",
+                    parameter_scope="head" if binary_target else "all",
                 )
-                ft_metrics = _evaluate_on_query(ft_model, query_X, query_y, device)
+                ft_metrics = _evaluate_on_query(
+                    ft_model, query_X, query_y, device, binary_target=binary_target,
+                )
                 metrics_list.append(ft_metrics)
 
             control_results[str(ssize)] = {
@@ -480,6 +503,7 @@ def run_layer3_maml_worthiness(
         adaptation_steps = _make_adaptation_steps(config)
 
     rng = np.random.default_rng(45)
+    binary_target = _is_binary_target(config)
 
     step_results: dict[str, Any] = {}
 
@@ -501,9 +525,13 @@ def run_layer3_maml_worthiness(
                     steps=steps,
                     learning_rate=inner_lr,
                     device=device,
+                    loss_name="bce" if binary_target else "mse",
+                    parameter_scope="head" if binary_target else "all",
                 )
 
-            metrics = _evaluate_on_query(adapted, query_X, query_y, device)
+            metrics = _evaluate_on_query(
+                adapted, query_X, query_y, device, binary_target=binary_target,
+            )
             metrics_list.append(metrics)
 
         step_results[str(steps)] = {

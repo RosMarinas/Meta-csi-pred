@@ -7,7 +7,7 @@ data:
   history_context_ms: 20    # 2 frames at 100 Hz — too short to capture onset alone
   prediction_horizons_ms: [500]    # 500 ms = 50 frames at 100 Hz — long enough for regime-dependent recovery
   feature_dim: 6
-  target_type: threshold_crossing
+  target_type: future_max_drop
   background_sources: [sub_Fan, sub_Human, sub_IRobot, sub_Pet]
   num_regimes: 5
   normalize: true
@@ -48,4 +48,6 @@ evaluation:
   supervised_finetune_steps: 10
 
 screening:
-  finetune_steps: 50              # more steps for meaningful adaptation
+  finetune_steps: 50
+  layer1:
+    finetune_lr: 0.01

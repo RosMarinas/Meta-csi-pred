@@ -333,38 +333,33 @@ def generate_semi_synthetic_episode(
     injected = inject_event(segment, regime, onset_in_segment, rng)
 
     # Build support/query index split
-    # Support: windows ending before or near onset
-    # Query: windows well after onset (during recovery/future)
-    support_span = support_size  # one window per frame for simplicity
-    needed = support_span + guard_gap + query_size
-    if actual_length < needed:
+    # Support and query come from the same region (post-onset event phase)
+    # so that a shared threshold produces correlated labels.
+    total_needed = support_size + query_size + guard_gap
+    # Available region: onset to near end, leaving room for future_max_drop
+    # prediction windows (history_window + prediction_horizon frames from
+    # the last index).
+    safe_margin = 10  # extra margin for prediction horizon
+    avail_start = int(onset_in_segment) + 1
+    avail_end = max(avail_start + 1, actual_length - safe_margin)
+    if avail_end - avail_start < total_needed:
         raise ValueError(
-            f"episode length {actual_length} < needed {needed} "
+            f"episode length {actual_length} < needed {total_needed} "
             f"(support {support_size} + guard {guard_gap} + query {query_size})"
         )
 
-    # Support indices (segment-relative): last `support_size` frames before/during onset
-    support_indices = np.arange(
-        max(0, onset_in_segment - support_size),
-        max(0, onset_in_segment),
-        dtype=int,
-    )[:support_size]
-    if len(support_indices) < support_size:
-        # Pad from start if onset is too early
-        pad = support_size - len(support_indices)
-        support_indices = np.concatenate(
-            [np.zeros(pad, dtype=int), support_indices]
-        )
+    # Take a LARGE contiguous block (5x needed) so that support/query
+    # sampling from it (without replacement) has negligible finite-population
+    # correlation.
+    pool_size = 5 * total_needed
+    block_end = min(avail_start + pool_size, avail_end)
+    pool = np.arange(avail_start, block_end, dtype=int)
+    if len(pool) < total_needed:
+        raise ValueError(f"available frames {len(pool)} < needed {total_needed}")
 
-    # Query indices (segment-relative): after support + guard_gap
-    query_start = int(support_indices[-1]) + 1 + guard_gap
-    query_indices = np.arange(
-        query_start, min(query_start + query_size, actual_length), dtype=int
-    )
-    if len(query_indices) < query_size:
-        query_indices = np.arange(
-            max(0, actual_length - query_size), actual_length, dtype=int
-        )[:query_size]
+    perm = rng.permutation(len(pool))
+    support_indices = np.sort(pool[perm[:support_size]])
+    query_indices = np.sort(pool[perm[support_size:support_size + query_size]])
 
     background_source = background_trace.source
     if "subject" in background_trace.metadata:
