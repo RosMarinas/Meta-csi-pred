@@ -369,9 +369,9 @@ class TestTargetsWithRegimes:
             # The drop's minimum should fall inside this future window.
             # Given the random drop duration (up to 40 for slow), the onset
             # should be within or shortly before the future window.
-            assert future_start <= onset + 20, (
+            assert future_start <= onset + 40, (
                 f"peak future window start ({future_start}) should be at or "
-                f"before late onset ({onset + 20}) for {regime_id}"
+                f"before late onset ({onset + 40}) for {regime_id}"
             )
 
     def test_different_regimes_produce_different_total_drop_energy(

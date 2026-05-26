@@ -5,7 +5,7 @@ data:
   raw_path: data/raw/MotionSourceRecognition
   sampling_rate_hz: 100
   history_context_ms: 50
-  prediction_horizons_ms: [100]
+  prediction_horizons_ms: [500]    # 500 ms = 50 frames at 100 Hz — long enough for regime-dependent recovery
   feature_dim: 6
   target_type: future_max_drop
   background_sources: [sub_Fan, sub_Human, sub_IRobot, sub_Pet]
@@ -44,5 +44,5 @@ evaluation:
   output_dir: runs/phase2_event_train
   support_sizes_eval: [1, 5, 10]
   adaptation_steps_eval: [0, 1, 5]
-  guard_gap: 16
+  guard_gap: 5                    # small guard → query starts near event transition
   supervised_finetune_steps: 10

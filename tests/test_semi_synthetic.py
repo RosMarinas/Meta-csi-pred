@@ -10,7 +10,7 @@ from src.data.semi_synthetic import (
     _build_event_mask,
     _build_subcarrier_pattern,
     _fast_decay,
-    _fast_rise,
+    _gradual_rise,
     _sample_regime_params,
     _slow_decay,
     build_background_pool,
@@ -85,6 +85,7 @@ class TestRegimeParams:
             "recovery_shape",
             "oscillations",
             "stages",
+            "rise_sharpness",
         }
         for regime_id, params in REGIME_PARAMS.items():
             assert set(params.keys()) == required, f"{regime_id} missing keys"
@@ -112,12 +113,12 @@ class TestRegimeParams:
 
 
 class TestShapeFunctions:
-    def test_fast_rise_bounds(self) -> None:
+    def test_gradual_rise_bounds(self) -> None:
         t = np.linspace(0, 1, 50)
-        y = _fast_rise(t)
+        y = _gradual_rise(t)
         assert np.all(y >= 0) and np.all(y <= 1)
         assert y[0] < 0.1  # starts near 0
-        assert y[-1] > 0.99  # ends near 1
+        assert y[-1] > 0.6  # with default sharpness=1, reaches ~0.63 at t=1
 
     def test_fast_decay_bounds(self) -> None:
         t = np.linspace(0, 1, 50)
@@ -190,17 +191,18 @@ class TestBuildEventMask:
 class TestSampleRegimeParams:
     def test_all_regimes_sampleable(self, rng: np.random.Generator) -> None:
         for regime_id in REGIME_PARAMS:
-            dd, depth, rd, rshape, nosc, nstages = _sample_regime_params(regime_id, rng)
+            dd, depth, rd, rshape, nosc, nstages, rise_sharpness = _sample_regime_params(regime_id, rng)
             assert dd > 0
             assert 0.0 < depth <= 1.0
             assert rd > 0
             assert nosc >= 0
             assert nstages >= 1
+            assert rise_sharpness > 0.0
 
     def test_multi_stage_samples_varied_stages(self, rng: np.random.Generator) -> None:
         stages_seen = set()
         for _ in range(50):
-            _, _, _, _, _, nstages = _sample_regime_params("multi_stage_drop", rng)
+            _, _, _, _, _, nstages, _ = _sample_regime_params("multi_stage_drop", rng)
             stages_seen.add(nstages)
         assert len(stages_seen) > 1, "multi_stage_drop should produce varied stage counts"
 

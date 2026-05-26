@@ -19,6 +19,7 @@ REGIME_PARAMS: dict[str, dict[str, Any]] = {
         "recovery_shape": "fast",
         "oscillations": 0,
         "stages": 1,
+        "rise_sharpness": (1.5, 3.0),
     },
     "fast_drop_slow_recovery": {
         "drop_duration_frames": (3, 8),
@@ -27,6 +28,7 @@ REGIME_PARAMS: dict[str, dict[str, Any]] = {
         "recovery_shape": "slow",
         "oscillations": 0,
         "stages": 1,
+        "rise_sharpness": (1.5, 3.0),
     },
     "slow_drop_slow_recovery": {
         "drop_duration_frames": (15, 40),
@@ -35,6 +37,7 @@ REGIME_PARAMS: dict[str, dict[str, Any]] = {
         "recovery_shape": "slow",
         "oscillations": 0,
         "stages": 1,
+        "rise_sharpness": (0.5, 1.5),
     },
     "oscillatory_fading": {
         "drop_duration_frames": (5, 15),
@@ -43,6 +46,7 @@ REGIME_PARAMS: dict[str, dict[str, Any]] = {
         "recovery_shape": "oscillatory",
         "oscillations": (2, 5),
         "stages": 1,
+        "rise_sharpness": (1.0, 2.5),
     },
     "multi_stage_drop": {
         "drop_duration_frames": (20, 50),
@@ -51,6 +55,7 @@ REGIME_PARAMS: dict[str, dict[str, Any]] = {
         "recovery_shape": "slow",
         "oscillations": 0,
         "stages": (2, 4),
+        "rise_sharpness": (0.5, 1.5),
     },
 }
 
@@ -59,9 +64,15 @@ REGIME_PARAMS: dict[str, dict[str, Any]] = {
 # ---------------------------------------------------------------------------
 
 
-def _fast_rise(t: np.ndarray) -> np.ndarray:
-    """Quick exponential-style rise from 0 toward 1."""
-    return 1.0 - np.exp(-5.0 * t)
+def _gradual_rise(t: np.ndarray, sharpness: float = 1.0) -> np.ndarray:
+    """Exponential-style rise from 0 toward 1 with configurable sharpness.
+
+    Args:
+        t: Normalised time in [0, 1] over the drop duration.
+        sharpness: Rise rate.  Higher = sharper onset (default 1.0 gives a
+            gradual onset over ~5 frames for a typical 8-frame drop).
+    """
+    return 1.0 - np.exp(-sharpness * t)
 
 
 def _fast_decay(t: np.ndarray) -> np.ndarray:
@@ -84,11 +95,11 @@ def _oscillatory_decay(t: np.ndarray, n_oscillations: int) -> np.ndarray:
 def _sample_regime_params(
     regime_id: str,
     rng: np.random.Generator,
-) -> tuple[int, float, int, str, int, int]:
+) -> tuple[int, float, int, str, int, int, float]:
     """Sample concrete parameters from a regime definition.
 
     Returns (drop_duration, drop_depth, recovery_duration, recovery_shape,
-             num_oscillations, num_stages).
+             num_oscillations, num_stages, rise_sharpness).
     """
     params = REGIME_PARAMS[regime_id]
     dd_range = params["drop_duration_frames"]
@@ -108,7 +119,9 @@ def _sample_regime_params(
         num_stages = int(rng.integers(stg[0], stg[1] + 1))
     else:
         num_stages = int(stg)
-    return drop_duration, drop_depth, recovery_duration, recovery_shape, num_oscillations, num_stages
+    rs_range = params.get("rise_sharpness", (0.8, 1.5))
+    rise_sharpness = float(rng.uniform(rs_range[0], rs_range[1]))
+    return drop_duration, drop_depth, recovery_duration, recovery_shape, num_oscillations, num_stages, rise_sharpness
 
 
 def _build_event_mask(
@@ -120,6 +133,7 @@ def _build_event_mask(
     num_oscillations: int,
     num_stages: int,
     rng: np.random.Generator | None = None,
+    rise_sharpness: float = 1.0,
 ) -> np.ndarray:
     """Build the time mask m_tau(t) for a given event regime.
 
@@ -136,7 +150,7 @@ def _build_event_mask(
         drop_len = drop_end - onset
         if drop_len > 0:
             t = np.linspace(0.0, 1.0, drop_len)
-            mask[onset:drop_end] = _fast_rise(t)
+            mask[onset:drop_end] = _gradual_rise(t, rise_sharpness)
 
         # Recovery phase: decay from 1 to 0
         rec_len = rec_end - drop_end
@@ -165,7 +179,7 @@ def _build_event_mask(
 
             # Drop in this stage
             t_drop = np.linspace(0.0, 1.0, s_drop)
-            mask[s_onset : s_onset + s_drop] = _fast_rise(t_drop)
+            mask[s_onset : s_onset + s_drop] = _gradual_rise(t_drop, rise_sharpness)
 
             # Recovery in this stage (partial if not the last stage)
             if s_rec > 0:
@@ -197,7 +211,7 @@ def inject_event(
     onset_frame: int,
     rng: np.random.Generator,
     subcarrier_mask: np.ndarray | None = None,
-    noise_std: float = 0.005,
+    noise_std: float = 0.02,
 ) -> np.ndarray:
     """Inject a regime-defined event into a CSI amplitude trace.
 
@@ -219,9 +233,9 @@ def inject_event(
     """
     T, S = csi_amplitude.shape
 
-    dd, depth, rd, rshape, nosc, nstages = _sample_regime_params(regime.regime_id, rng)
+    dd, depth, rd, rshape, nosc, nstages, rise_sharpness = _sample_regime_params(regime.regime_id, rng)
 
-    mask = _build_event_mask(T, onset_frame, dd, rd, rshape, nosc, nstages, rng)
+    mask = _build_event_mask(T, onset_frame, dd, rd, rshape, nosc, nstages, rng, rise_sharpness)
 
     if subcarrier_mask is None:
         subcarrier_mask = _build_subcarrier_pattern(S, rng)
@@ -239,6 +253,7 @@ def inject_event(
             "realised_recovery_shape": rshape,
             "realised_oscillations": nosc,
             "realised_stages": nstages,
+            "realised_rise_sharpness": rise_sharpness,
             "onset_frame": onset_frame,
             "subcarrier_pattern": subcarrier_mask.tolist(),
         }
