@@ -381,6 +381,7 @@ def test_phase2a_end_to_end_smoke(tmp_path):
     )
     assert l3_result["verdict"] in ("pass", "fail")
     assert "step_results" in l3_result
-    assert "0" in l3_result["step_results"]
+    for step_key in ("0", "1", "5"):
+        assert step_key in l3_result["step_results"]
     assert "5" in l3_result["step_results"]
     assert "zero_step_vs_five_step_nmse_improvement" in l3_result["comparison"]
