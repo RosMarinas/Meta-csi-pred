@@ -315,7 +315,7 @@ class TestLayer0Triviality:
             history_window=10, support_size=3, query_size=5,
         )
         assert "verdict" in result
-        assert "persistence_metrics" in result
+        assert "trivial_metrics" in result
         assert "zero_shot_metrics" in result
         assert "comparison" in result
         assert result["num_episodes"] == 2
@@ -329,7 +329,7 @@ class TestLayer0Triviality:
         )
         assert result["verdict"] in ("trivial", "non_trivial")
         for key in ("mse", "mae", "nmse", "pearson_corr"):
-            assert key in result["persistence_metrics"]
+            assert key in result["trivial_metrics"]
             assert key in result["zero_shot_metrics"]
 
 

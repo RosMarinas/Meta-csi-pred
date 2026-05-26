@@ -173,6 +173,12 @@ def _make_adaptation_steps(config: dict[str, Any]) -> list[int]:
 # ---------------------------------------------------------------------------
 
 
+def _trivial_zero_baseline(query_X: torch.Tensor) -> np.ndarray:
+    """Return zero predictions — the trivial baseline for risk-oriented targets."""
+    N = query_X.shape[0]
+    return np.zeros(N, dtype=np.float64)
+
+
 def run_layer0_triviality(
     episodes: list[EpisodeData],
     config: dict[str, Any],
@@ -181,28 +187,17 @@ def run_layer0_triviality(
     query_size: int = 16,
     device: str | torch.device = "cpu",
 ) -> dict[str, Any]:
-    """Compare persistence baseline vs supervised zero-shot.
+    """Compare trivial (zero) baseline vs supervised zero-shot.
 
     Determines whether the task is too simple (trivial baseline already
-    matches or exceeds zero-shot performance).
-
-    Args:
-        episodes: All episodes.
-        config: Experiment config.
-        history_window: History window for frame features.
-        support_size: Support size used for triviality check.
-        query_size: Query size used for triviality check.
-        device: Torch device.
-
-    Returns:
-        Verdict dict with keys ``verdict``, ``persistence_metrics``,
-        ``zero_shot_metrics``, ``comparison``.
+    matches or exceeds zero-shot performance).  For risk-oriented targets
+    (future_max_drop, threshold_crossing), the trivial baseline predicts
+    zero — no future drop, no threshold crossing.
     """
     rng = np.random.default_rng(42)
-    persistence = PersistenceBaseline().to(device)
     model = build_screening_model(config).to(device)
 
-    persistence_metrics_list: list[dict[str, float]] = []
+    trivial_metrics_list: list[dict[str, float]] = []
     zero_shot_metrics_list: list[dict[str, float]] = []
 
     for ep_idx in range(len(episodes)):
@@ -211,35 +206,32 @@ def run_layer0_triviality(
             control="correct", history_window=history_window, rng=rng,
         )
 
-        # Persistence: predict last frame of input window, then take
-        # first feature as scalar prediction (matches risk-oriented target)
-        with torch.no_grad():
-            preds = persistence(_to_tensor(query_X, device))  # (N, D)
-        pred_scalar = preds[:, 0].cpu().numpy()  # (N,) — use first feature dim
-        p_metrics = compute_metrics(pred_scalar, _reshape_target_1d(query_y))
-        persistence_metrics_list.append(p_metrics)
+        # Trivial baseline: always predict zero (no future drop)
+        pred_scalar = _trivial_zero_baseline(_to_tensor(query_X, device))
+        t_metrics = compute_metrics(pred_scalar, _reshape_target_1d(query_y))
+        trivial_metrics_list.append(t_metrics)
 
         # Zero-shot: evaluate the untrained model on query
         zs_model = deepcopy(model)
         zs_metrics = _evaluate_on_query(zs_model, query_X, query_y, device)
         zero_shot_metrics_list.append(zs_metrics)
 
-    avg_persistence = _average_metrics(persistence_metrics_list)
+    avg_trivial = _average_metrics(trivial_metrics_list)
     avg_zero_shot = _average_metrics(zero_shot_metrics_list)
 
-    # Compare: if persistence NMSE is close to zero-shot NMSE, task is trivial
-    p_nmse = avg_persistence.get("nmse", 0.0)
+    # Compare: if trivial NMSE is close to zero-shot NMSE, task is too easy
+    t_nmse = avg_trivial.get("nmse", 0.0)
     zs_nmse = avg_zero_shot.get("nmse", 0.0)
-    nmse_ratio = p_nmse / max(zs_nmse, 1e-10)
+    nmse_ratio = t_nmse / max(zs_nmse, 1e-10)
 
-    is_trivial = nmse_ratio < 1.15  # persistence within 15% of zero-shot
+    is_trivial = nmse_ratio < 1.15  # zero baseline within 15% of zero-shot
 
     return {
         "verdict": "trivial" if is_trivial else "non_trivial",
-        "persistence_metrics": avg_persistence,
+        "trivial_metrics": avg_trivial,
         "zero_shot_metrics": avg_zero_shot,
         "comparison": {
-            "persistence_vs_zero_shot_nmse_ratio": round(nmse_ratio, 4),
+            "trivial_vs_zero_shot_nmse_ratio": round(nmse_ratio, 4),
             "threshold": 1.15,
         },
         "num_episodes": len(episodes),
@@ -393,7 +385,7 @@ def run_layer2_support_informativeness(
                 ft_model, _ = finetune_model(
                     deepcopy(model),
                     _to_tensor(support_X, device),
-                    _to_tensor(support_y, device),
+                    _to_tensor(_reshape_target_2d(support_y), device),
                     steps=finetune_steps,
                     learning_rate=finetune_lr,
                     device=device,

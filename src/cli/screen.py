@@ -34,9 +34,10 @@ def _load_supervised_model(config: dict[str, Any], device: str = "cpu") -> Any:
     checkpoint_path = _find_supervised_checkpoint(config)
     if checkpoint_path is not None:
         try:
-            model, _ = load_checkpoint(checkpoint_path, device=device)
+            model = build_screening_model(config)
+            load_checkpoint(checkpoint_path, model, map_location=device)
             return model
-        except (FileNotFoundError, RuntimeError, KeyError):
+        except (FileNotFoundError, RuntimeError, KeyError, AttributeError):
             pass
     return build_screening_model(config)
 
