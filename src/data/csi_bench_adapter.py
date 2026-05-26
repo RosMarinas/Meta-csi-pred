@@ -522,6 +522,98 @@ def save_motion_source_subset(
     return saved_paths
 
 
+def load_all_motion_source_traces(
+    raw_dir: str | Path,
+    *,
+    subjects: list[str] | None = None,
+    per_source_limit: int = 50,
+    sampling_rate_hz: float = 100.0,
+    h5_key: str = "CSI_amps",
+    num_subcarriers: int = 58,
+    num_mimo_channels: int = 4,
+) -> list[CsiTrace]:
+    """Load CSI traces from **all** motion source categories (not just Human/HP).
+
+    Unlike :func:`select_motion_source_rows`, this function does not filter by
+    subject or device.  It reads the metadata CSV, groups rows by subject, and
+    selects up to ``per_source_limit`` rows per subject.
+
+    Args:
+        raw_dir: Path to the ``MotionSourceRecognition`` directory.
+        subjects: List of subjects to include.  If ``None``, includes all
+            subjects present in the metadata.
+        per_source_limit: Maximum number of traces to load per subject.
+        sampling_rate_hz: Sampling rate for constructing timestamps.
+        h5_key: HDF5 dataset key for CSI amplitude data.
+        num_subcarriers: Number of subcarriers in the CSI data.
+        num_mimo_channels: Number of MIMO channels to average over.
+
+    Returns:
+        List of validated :class:`CsiTrace` objects, one per selected row.
+    """
+    raw_root = Path(raw_dir)
+    all_rows = _motion_source_rows(raw_root)
+
+    # Group by subject
+    by_subject: dict[str, list[dict[str, str]]] = {}
+    for row in all_rows:
+        subj = row["subject"]
+        if subjects is not None and subj not in subjects:
+            continue
+        by_subject.setdefault(subj, []).append(row)
+
+    traces: list[CsiTrace] = []
+    skipped: list[dict[str, Any]] = []
+    for subj in sorted(by_subject):
+        group = by_subject[subj]
+        # Round-robin across (activity, user) groups to get diversity
+        candidates = _round_robin_by_group(group, max(per_source_limit, len(group)))
+        loaded = 0
+        for row in candidates[:per_source_limit]:
+            raw_path = _raw_file_for_row(raw_root, row)
+            try:
+                csi_amplitude, transform_meta = _load_motion_source_amplitude(
+                    raw_path,
+                    h5_key=h5_key,
+                    num_subcarriers=num_subcarriers,
+                    num_mimo_channels=num_mimo_channels,
+                )
+            except Exception as exc:
+                skipped.append({"segment_id": row["id"], "reason": "load_failed", "detail": str(exc)})
+                continue
+            csi_amplitude, filter_meta = _filter_invalid_frames(csi_amplitude)
+            if csi_amplitude.shape[0] < 10:
+                skipped.append({"segment_id": row["id"], "reason": "too_few_valid_frames"})
+                continue
+            dynamism = classify_dynamism(csi_amplitude)
+            timestamps = np.arange(csi_amplitude.shape[0], dtype=np.float64) / float(sampling_rate_hz)
+            trace = CsiTrace(
+                source="csi_bench",
+                environment_id=f"sub_{subj}",
+                session_id=row["session"],
+                segment_id=row["id"],
+                timestamps=timestamps,
+                csi_amplitude=csi_amplitude,
+                metadata={
+                    "raw_dataset": "MotionSourceRecognition",
+                    "subject": subj,
+                    "user": row["user"],
+                    "activity": row["activity"],
+                    "environment": row["environment"],
+                    "device": row["device"],
+                    "session": row["session"],
+                    "raw_file_path": str(raw_path),
+                    "sampling_rate_hz": float(sampling_rate_hz),
+                    "dynamism": dynamism,
+                    **transform_meta,
+                    **filter_meta,
+                },
+            ).validate()
+            traces.append(trace)
+            loaded += 1
+    return traces
+
+
 def persistence_horizon_sweep(
     traces: list[CsiTrace],
     *,

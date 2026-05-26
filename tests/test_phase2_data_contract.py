@@ -227,42 +227,70 @@ class TestSemiSyntheticEpisode:
 
 
 def test_prepare_phase2a_stub_attaches_metadata(monkeypatch, tmp_path):
-    """Verify the stub adds Phase 2A metadata to each loaded trace."""
+    """Verify prepare_phase2a generates episodes with correct metadata."""
     from src.cli import prepare_data as module
     from src.data.traces import CsiTrace
 
-    values = np.arange(12, dtype=float).reshape(12, 1)
-    dummy_trace = CsiTrace(
-        source="csi_bench",
-        environment_id="sub_Fan",
-        session_id="sess",
-        segment_id="seg-1",
-        timestamps=np.arange(12, dtype=float),
-        csi_amplitude=values,
-        metadata={"original": "data"},
-    )
+    rng = np.random.default_rng(0)
+    T, S = 300, 52
+    dummy_traces = [
+        CsiTrace(
+            source="csi_bench",
+            environment_id="sub_Human",
+            session_id="sess",
+            segment_id="seg-1",
+            timestamps=np.arange(T, dtype=float),
+            csi_amplitude=3.0 + 1.0 * rng.normal(size=(T, S)),
+            metadata={"subject": "Human", "original": "data"},
+        ).validate(),
+        CsiTrace(
+            source="csi_bench",
+            environment_id="sub_Fan",
+            session_id="sess",
+            segment_id="seg-2",
+            timestamps=np.arange(T, dtype=float),
+            csi_amplitude=3.0 + 1.0 * rng.normal(size=(T, S)),
+            metadata={"subject": "Fan", "original": "data"},
+        ).validate(),
+    ]
 
-    monkeypatch.setattr(module, "load_processed_traces", lambda config: [dummy_trace])
+    monkeypatch.setattr(module, "load_all_motion_source_traces", lambda *args, **kw: dummy_traces)
 
     config = {
         "data": {
-            "background_sources": ["sub_Fan", "sub_Human"],
+            "raw_path": str(tmp_path),
+            "background_sources": ["sub_Human", "sub_Fan"],
             "target_type": "threshold_crossing",
             "feature_dim": 6,
-        }
+            "num_regimes": 2,
+        },
+        "maml": {
+            "support_size": 10,
+            "query_size": 16,
+        },
+        "evaluation": {
+            "guard_gap": 20,
+        },
+        "training": {"seed": 42},
     }
 
     traces = module.prepare_phase2a(config)
 
-    assert len(traces) == 1
-    meta = traces[0].metadata["phase2a"]
-    assert meta["synthetic_family"] == "semi_synthetic_events"
-    assert meta["target_type"] == "threshold_crossing"
-    assert meta["feature_dim"] == 6
-    assert "sub_Fan" in meta["background_sources"]
+    # At least one episode per trace per regime (2 traces x 2 regimes = 4 min)
+    assert len(traces) >= 4
+    for trace in traces:
+        meta = trace.metadata["phase2a"]
+        assert meta["synthetic_family"] == "semi_synthetic_events"
+        assert meta["target_type"] == "threshold_crossing"
+        assert meta["feature_dim"] == 6
+        assert "regime_id" in meta
+        assert meta["regime_id"] in (
+            "fast_drop_fast_recovery", "fast_drop_slow_recovery"
+        )
 
-    # Original metadata is preserved alongside phase2a namespace
-    assert traces[0].metadata["original"] == "data"
+    # Regime diversity: both regimes should appear
+    regime_ids = {t.metadata["phase2a"]["regime_id"] for t in traces}
+    assert len(regime_ids) == 2
 
 
 # ---------------------------------------------------------------------------

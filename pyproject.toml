@@ -15,4 +15,5 @@ dependencies = [
     "pytest>=8.0",
     "pandas>=2.3.3",
     "kagglehub>=1.0.1",
+    "scikit-learn>=1.3",
 ]
