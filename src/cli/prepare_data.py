@@ -220,6 +220,8 @@ def prepare_phase2a(config: dict[str, Any]) -> list[CsiTrace]:
 def run(config_path: str | Path) -> list[Path]:
     config = merge_default_config(load_config(config_path))
     source = config["data"]["source"]
+    if source == "csi_bench" and _is_phase2a(config.get("data", {})):
+        return prepare_phase2a(config)
     if source == "csi_bench":
         return save_csi_bench_motion_subset(config)
     if source != "synthetic":

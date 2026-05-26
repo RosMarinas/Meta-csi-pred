@@ -33,8 +33,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "threshold": "per_trace_median",
         "background_sources": ["sub_Fan", "sub_Human", "sub_IRobot", "sub_Pet"],
         "num_regimes": 5,
-        "support_sizes_eval": [1, 5, 10],
-        "adaptation_steps_eval": [0, 1, 5],
     },
     "model": {
         "type": "gru",
@@ -70,6 +68,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "output_dir": "runs/synthetic_smoke",
         "maml_adaptation_steps": 5,
         "supervised_finetune_steps": 5,
+        "support_sizes_eval": [1, 5, 10],
+        "adaptation_steps_eval": [0, 1, 5],
     },
 }
 

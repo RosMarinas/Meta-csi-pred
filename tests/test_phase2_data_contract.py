@@ -20,8 +20,10 @@ def test_default_config_contains_phase2a_fields():
     assert data["threshold"] == "per_trace_median"
     assert data["background_sources"] == ["sub_Fan", "sub_Human", "sub_IRobot", "sub_Pet"]
     assert data["num_regimes"] == 5
-    assert data["support_sizes_eval"] == [1, 5, 10]
-    assert data["adaptation_steps_eval"] == [0, 1, 5]
+
+    ev = DEFAULT_CONFIG["evaluation"]
+    assert ev["support_sizes_eval"] == [1, 5, 10]
+    assert ev["adaptation_steps_eval"] == [0, 1, 5]
 
 
 def test_merge_default_config_retains_phase2a_defaults():
@@ -49,8 +51,9 @@ def test_merge_default_config_retains_phase2a_defaults():
         "sub_Pet",
     ]
     assert config["data"]["num_regimes"] == 5
-    assert config["data"]["support_sizes_eval"] == [1, 5, 10]
-    assert config["data"]["adaptation_steps_eval"] == [0, 1, 5]
+    ev = config["evaluation"]
+    assert ev["support_sizes_eval"] == [1, 5, 10]
+    assert ev["adaptation_steps_eval"] == [0, 1, 5]
 
 
 def test_merge_default_config_phase2a_overrides():
