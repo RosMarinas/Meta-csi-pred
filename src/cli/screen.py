@@ -29,6 +29,15 @@ def _find_supervised_checkpoint(config: dict[str, Any]) -> Path | None:
     return candidates[-1] if candidates else None
 
 
+def _find_maml_checkpoint(config: dict[str, Any]) -> Path | None:
+    """Look for a pre-trained MAML model checkpoint."""
+    checkpoint_dir = Path(config["training"]["checkpoint_dir"])
+    if not checkpoint_dir.exists():
+        return None
+    candidates = sorted(checkpoint_dir.glob("maml*.pt"))
+    return candidates[-1] if candidates else None
+
+
 def _load_supervised_model(config: dict[str, Any], device: str = "cpu") -> Any:
     """Try to load a pre-trained supervised model, or build an untrained one."""
     checkpoint_path = _find_supervised_checkpoint(config)
@@ -40,6 +49,19 @@ def _load_supervised_model(config: dict[str, Any], device: str = "cpu") -> Any:
         except (FileNotFoundError, RuntimeError, KeyError, AttributeError):
             pass
     return build_screening_model(config)
+
+
+def _load_maml_model(config: dict[str, Any], device: str = "cpu") -> Any | None:
+    """Try to load a pre-trained MAML model, or return None."""
+    checkpoint_path = _find_maml_checkpoint(config)
+    if checkpoint_path is not None:
+        try:
+            model = build_screening_model(config)
+            load_checkpoint(checkpoint_path, model, map_location=device)
+            return model
+        except (FileNotFoundError, RuntimeError, KeyError, AttributeError):
+            pass
+    return None
 
 
 def _format_verdict(verdict: str | None) -> str:
@@ -85,9 +107,13 @@ def run_screening_pipeline(config_path: str | Path, device: str = "cpu") -> dict
     # Load or build supervised model
     supervised_model = _load_supervised_model(config, device=device)
 
+    # Optionally load a pre-trained MAML model for L3
+    maml_model = _load_maml_model(config, device=device)
+
     # Run screening
     report = run_screening(
-        episodes, config, supervised_model=supervised_model, device=device,
+        episodes, config, supervised_model=supervised_model,
+        maml_model=maml_model, device=device,
     )
 
     return report
